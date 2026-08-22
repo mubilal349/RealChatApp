@@ -45,7 +45,6 @@ export default function Login() {
     setStatus("");
 
     const next = validate();
-
     setErrors(next);
 
     if (Object.keys(next).length > 0) {
@@ -58,40 +57,20 @@ export default function Login() {
     try {
       const response = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
-
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password,
         }),
       });
 
-      // Read response as text first
-      // This prevents the JSON.parse error
-      const rawResponse = await response.text();
+      const data = await response.json();
 
       console.log("Login status:", response.status);
-      console.log("Login response:", rawResponse);
-
-      let data;
-
-      try {
-        data = JSON.parse(rawResponse);
-      } catch (error) {
-        console.error("Invalid JSON from server:", rawResponse);
-
-        throw new Error(
-          "Server returned an invalid response. Please check your backend.",
-        );
-      }
-
-      // ==========================================
-      // BACKEND ERROR
-      // ==========================================
+      console.log("Login response:", data);
 
       if (!response.ok) {
         throw new Error(
@@ -100,12 +79,20 @@ export default function Login() {
       }
 
       // ==========================================
+      // MAKE SURE SERVER RETURNED TOKEN
+      // ==========================================
+
+      if (!data.token) {
+        throw new Error(
+          "Login successful, but authentication token was not returned.",
+        );
+      }
+
+      // ==========================================
       // SAVE TOKEN
       // ==========================================
 
-      if (data.token) {
-        localStorage.setItem("token", data.token);
-      }
+      localStorage.setItem("token", data.token);
 
       // ==========================================
       // SAVE USER
@@ -115,13 +102,23 @@ export default function Login() {
         localStorage.setItem("user", JSON.stringify(data.user));
       }
 
-      console.log("Login successful");
-
       // ==========================================
-      // GO TO CHAT
+      // VERIFY STORAGE
       // ==========================================
 
-      navigate("/chat");
+      console.log("TOKEN SAVED:", localStorage.getItem("token"));
+
+      console.log("USER SAVED:", localStorage.getItem("user"));
+
+      setStatus("Login successful!");
+
+      // ==========================================
+      // REDIRECT
+      // ==========================================
+
+      setTimeout(() => {
+        navigate("/chat");
+      }, 500);
     } catch (error) {
       console.error("Login error:", error);
 

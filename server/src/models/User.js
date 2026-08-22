@@ -34,19 +34,9 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
-    status: {
-      type: String,
-      default: "Hey there! I am using Real Chat.",
-    },
-
     isOnline: {
       type: Boolean,
       default: false,
-    },
-
-    lastSeen: {
-      type: Date,
-      default: null,
     },
   },
   {

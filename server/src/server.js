@@ -3,6 +3,9 @@ import cors from "cors";
 import dotenv from "dotenv";
 
 import authRoutes from "./routes/authRoutes.js";
+import messageRoutes from "./routes/messageRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
+import conversationRoutes from "./routes/conversationRoutes.js";
 
 import connectDB from "./config/db.js";
 
@@ -35,6 +38,9 @@ app.use(express.urlencoded({ extended: true }));
 // ==========================================
 
 app.use("/api/auth", authRoutes);
+app.use("/api/messages", messageRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/conversations", conversationRoutes);
 
 // ==========================================
 // HEALTH CHECK

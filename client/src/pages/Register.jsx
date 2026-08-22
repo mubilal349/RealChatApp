@@ -9,6 +9,7 @@ export default function Register() {
   const navigate = useNavigate();
 
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -16,16 +17,23 @@ export default function Register() {
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [success, setSuccess] = useState(false);
 
   // ==========================================
   // VALIDATION
   // ==========================================
 
-  function validate() {
+  const validate = () => {
     const next = {};
 
     if (!name.trim()) {
       next.name = "Enter your name.";
+    }
+
+    if (!username.trim()) {
+      next.username = "Choose a username.";
+    } else if (username.trim().length < 3) {
+      next.username = "Username must be at least 3 characters.";
     }
 
     if (!email.trim()) {
@@ -47,29 +55,40 @@ export default function Register() {
     }
 
     return next;
-  }
+  };
 
   // ==========================================
   // REGISTER
   // ==========================================
 
-  async function handleSubmit(e) {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (submitting) return;
+
     setStatus("");
+    setSuccess(false);
 
-    const next = validate();
+    const validationErrors = validate();
 
-    setErrors(next);
+    setErrors(validationErrors);
 
-    if (Object.keys(next).length > 0) {
+    if (Object.keys(validationErrors).length > 0) {
       return;
     }
 
     setSubmitting(true);
-    setStatus("Creating account...");
 
     try {
+      const requestBody = {
+        name: name.trim(),
+        username: username.trim().toLowerCase(),
+        email: email.trim().toLowerCase(),
+        password,
+      };
+
+      console.log("REGISTER REQUEST:", requestBody);
+
       const response = await fetch(`${API_URL}/auth/register`, {
         method: "POST",
 
@@ -78,127 +97,78 @@ export default function Register() {
           Accept: "application/json",
         },
 
-        body: JSON.stringify({
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          password,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
-      // Read response as text first
-      const rawResponse = await response.text();
+      const data = await response.json();
 
-      console.log("Registration status:", response.status);
-
-      console.log("Registration response:", rawResponse);
-
-      let data;
-
-      try {
-        data = JSON.parse(rawResponse);
-      } catch (error) {
-        console.error("Invalid JSON from server:", rawResponse);
-
-        throw new Error(
-          "Server returned an invalid response. Please check your backend.",
-        );
-      }
-
-      // ==========================================
-      // BACKEND ERROR
-      // ==========================================
+      console.log("REGISTER STATUS:", response.status);
+      console.log("REGISTER RESPONSE:", data);
 
       if (!response.ok) {
-        throw new Error(data.message || data.error || "Registration failed.");
-      }
-
-      console.log("Registration successful:", data);
-
-      // ==========================================
-      // SAVE TOKEN IF RETURNED
-      // ==========================================
-
-      if (data.token) {
-        localStorage.setItem("token", data.token);
+        throw new Error(data.message || "Registration failed.");
       }
 
       // ==========================================
-      // SAVE USER IF RETURNED
+      // SUCCESS
       // ==========================================
 
+      console.log("USER CREATED:", data.user);
+
+      // Save user information
       if (data.user) {
         localStorage.setItem("user", JSON.stringify(data.user));
       }
 
-      setStatus("Account created successfully!");
+      setSuccess(true);
+
+      setStatus("Account created successfully! Please login.");
+
+      // Clear form
+      setName("");
+      setUsername("");
+      setEmail("");
+      setPassword("");
+      setConfirm("");
+      setErrors({});
 
       // ==========================================
-      // GO TO LOGIN
+      // REDIRECT TO LOGIN
       // ==========================================
 
       setTimeout(() => {
-        navigate("/login");
-      }, 800);
+        navigate("/login", {
+          replace: true,
+          state: {
+            message: "Account created successfully! Please login.",
+            email: data.user?.email || "",
+          },
+        });
+      }, 2000);
     } catch (error) {
-      console.error("Registration error:", error);
+      console.error("REGISTRATION ERROR:", error);
 
+      setSuccess(false);
       setStatus(error.message || "Couldn't create account. Try again.");
     } finally {
       setSubmitting(false);
     }
-  }
+  };
 
   // ==========================================
-  // INPUT HANDLERS
+  // CLEAR FIELD ERROR
   // ==========================================
 
-  function handleNameChange(e) {
-    setName(e.target.value);
-    setStatus("");
-
-    if (errors.name) {
+  const clearError = (field) => {
+    if (errors[field]) {
       setErrors((prev) => ({
         ...prev,
-        name: "",
+        [field]: "",
       }));
     }
-  }
 
-  function handleEmailChange(e) {
-    setEmail(e.target.value);
     setStatus("");
-
-    if (errors.email) {
-      setErrors((prev) => ({
-        ...prev,
-        email: "",
-      }));
-    }
-  }
-
-  function handlePasswordChange(e) {
-    setPassword(e.target.value);
-    setStatus("");
-
-    if (errors.password) {
-      setErrors((prev) => ({
-        ...prev,
-        password: "",
-      }));
-    }
-  }
-
-  function handleConfirmChange(e) {
-    setConfirm(e.target.value);
-    setStatus("");
-
-    if (errors.confirm) {
-      setErrors((prev) => ({
-        ...prev,
-        confirm: "",
-      }));
-    }
-  }
+  };
 
   // ==========================================
   // UI
@@ -226,12 +196,41 @@ export default function Register() {
                 className={`field-input ${errors.name ? "has-error" : ""}`}
                 placeholder="Muhammad Bilal"
                 value={name}
-                onChange={handleNameChange}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearError("name");
+                }}
                 autoComplete="name"
                 disabled={submitting}
               />
 
               {errors.name && <div className="field-error">{errors.name}</div>}
+            </div>
+
+            {/* USERNAME */}
+
+            <div className="field-group">
+              <label className="field-label" htmlFor="reg-username">
+                Username
+              </label>
+
+              <input
+                id="reg-username"
+                type="text"
+                className={`field-input ${errors.username ? "has-error" : ""}`}
+                placeholder="userbilal"
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                  clearError("username");
+                }}
+                autoComplete="username"
+                disabled={submitting}
+              />
+
+              {errors.username && (
+                <div className="field-error">{errors.username}</div>
+              )}
             </div>
 
             {/* EMAIL */}
@@ -247,7 +246,10 @@ export default function Register() {
                 className={`field-input ${errors.email ? "has-error" : ""}`}
                 placeholder="you@example.com"
                 value={email}
-                onChange={handleEmailChange}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  clearError("email");
+                }}
                 autoComplete="email"
                 disabled={submitting}
               />
@@ -270,7 +272,10 @@ export default function Register() {
                 className={`field-input ${errors.password ? "has-error" : ""}`}
                 placeholder="At least 8 characters"
                 value={password}
-                onChange={handlePasswordChange}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  clearError("password");
+                }}
                 autoComplete="new-password"
                 disabled={submitting}
               />
@@ -293,7 +298,10 @@ export default function Register() {
                 className={`field-input ${errors.confirm ? "has-error" : ""}`}
                 placeholder="Repeat password"
                 value={confirm}
-                onChange={handleConfirmChange}
+                onChange={(e) => {
+                  setConfirm(e.target.value);
+                  clearError("confirm");
+                }}
                 autoComplete="new-password"
                 disabled={submitting}
               />
@@ -303,7 +311,7 @@ export default function Register() {
               )}
             </div>
 
-            {/* REGISTER BUTTON */}
+            {/* BUTTON */}
 
             <button
               className="btn-primary"
@@ -314,9 +322,13 @@ export default function Register() {
               {submitting ? "Creating account..." : "Create account"}
             </button>
 
-            {/* STATUS */}
+            {/* SUCCESS / ERROR */}
 
-            {status && <div className="auth-status">{status}</div>}
+            {status && (
+              <div className={`auth-status ${success ? "success" : "error"}`}>
+                {status}
+              </div>
+            )}
           </form>
 
           {/* LOGIN */}
