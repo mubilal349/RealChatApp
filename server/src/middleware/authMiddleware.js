@@ -3,11 +3,6 @@ import User from "../models/User.js";
 
 const authMiddleware = async (req, res, next) => {
   try {
-    console.log("========== AUTH ==========");
-    console.log("URL:", req.originalUrl);
-    console.log("Authorization:", req.headers.authorization);
-    console.log("==========================");
-
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -22,20 +17,27 @@ const authMiddleware = async (req, res, next) => {
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: "Token missing",
+        message: "Authentication required",
       });
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    console.log("Decoded JWT:", decoded);
+    const userId = decoded.userId || decoded.id || decoded._id;
 
-    const user = await User.findById(decoded.userId);
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid authentication token",
+      });
+    }
+
+    const user = await User.findById(userId).select("-password");
 
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "User not found",
+        message: "User no longer exists",
       });
     }
 
@@ -43,7 +45,7 @@ const authMiddleware = async (req, res, next) => {
 
     next();
   } catch (error) {
-    console.error("Authentication error:", error.message);
+    console.error("AUTH MIDDLEWARE ERROR:", error);
 
     return res.status(401).json({
       success: false,

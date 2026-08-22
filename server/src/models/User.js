@@ -34,6 +34,20 @@ const userSchema = new mongoose.Schema(
       default: "",
     },
 
+    bio: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 120,
+    },
+
+    description: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
     isOnline: {
       type: Boolean,
       default: false,

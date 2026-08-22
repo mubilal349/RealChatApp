@@ -758,7 +758,7 @@ export default function Chat() {
           <input
             className="chat-input"
             type="text"
-            placeholder="> type your message_"
+            placeholder="Message..."
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             disabled={!activeContact || sending}
