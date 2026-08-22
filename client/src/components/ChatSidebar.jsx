@@ -1,5 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { getConversations } from "../services/messageService";
+import {
+  getConversations,
+  deleteConversation,
+} from "../services/messageService";
 import "./ChatSidebar.css";
 
 const API_URL = "http://localhost:8000/api";
@@ -11,7 +14,9 @@ const API_URL = "http://localhost:8000/api";
 function getId(value) {
   if (!value) return null;
 
-  if (typeof value === "string") return value;
+  if (typeof value === "string") {
+    return value;
+  }
 
   return value._id || value.id || null;
 }
@@ -40,14 +45,17 @@ export default function ChatSidebar({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // SETTINGS
   const [showSettings, setShowSettings] = useState(false);
 
+  // PROFILE
   const [profile, setProfile] = useState({
     username: "",
     bio: "",
     description: "",
   });
 
+  // PASSWORD
   const [passwords, setPasswords] = useState({
     currentPassword: "",
     newPassword: "",
@@ -60,6 +68,19 @@ export default function ChatSidebar({
 
   const [settingsMessage, setSettingsMessage] = useState("");
   const [settingsError, setSettingsError] = useState("");
+
+  // ==========================================
+  // GET USER FROM CONVERSATION
+  // ==========================================
+
+  const getUser = (conversation) => {
+    return (
+      conversation?.user ||
+      conversation?.participant ||
+      conversation?.otherUser ||
+      null
+    );
+  };
 
   // ==========================================
   // LOAD USER
@@ -113,19 +134,6 @@ export default function ChatSidebar({
   };
 
   // ==========================================
-  // GET USER
-  // ==========================================
-
-  const getUser = (conversation) => {
-    return (
-      conversation?.user ||
-      conversation?.participant ||
-      conversation?.otherUser ||
-      null
-    );
-  };
-
-  // ==========================================
   // SELECT CHAT
   // ==========================================
 
@@ -161,14 +169,74 @@ export default function ChatSidebar({
   };
 
   // ==========================================
+  // DELETE CONVERSATION
+  // ==========================================
+
+  const handleDeleteConversation = async (conversation) => {
+    const conversationId = conversation?.conversationId || conversation?._id;
+
+    const user = getUser(conversation);
+
+    const userId = getId(user);
+
+    const name = user?.name || user?.username || user?.email || "this user";
+
+    // Make sure conversation ID exists
+    if (!conversationId) {
+      console.error("Conversation ID missing:", conversation);
+
+      setError("Conversation ID is missing.");
+
+      return;
+    }
+
+    // Confirm deletion
+    const confirmed = window.confirm(`Delete your conversation with ${name}?`);
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      setError("");
+
+      console.log("Deleting conversation:", conversationId);
+
+      // Call backend
+      await deleteConversation(conversationId);
+
+      // Remove conversation from sidebar immediately
+      setConversations((previous) =>
+        previous.filter((item) => {
+          const itemId = item?.conversationId || item?._id;
+
+          return String(itemId) !== String(conversationId);
+        }),
+      );
+
+      // If this conversation is currently open,
+      // clear the active chat
+      if (userId && String(activeId) === String(userId)) {
+        onSelectChat(null, null);
+      }
+
+      console.log("Conversation deleted successfully:", conversationId);
+    } catch (error) {
+      console.error("Delete conversation error:", error);
+
+      setError(error.message || "Failed to delete conversation");
+    }
+  };
+
+  // ==========================================
   // PROFILE INPUT
   // ==========================================
 
   const handleProfileChange = (e) => {
     const { name, value } = e.target;
 
-    setProfile((prev) => ({
-      ...prev,
+    setProfile((previous) => ({
+      ...previous,
       [name]: value,
     }));
 
@@ -183,8 +251,8 @@ export default function ChatSidebar({
   const handlePasswordChange = (e) => {
     const { name, value } = e.target;
 
-    setPasswords((prev) => ({
-      ...prev,
+    setPasswords((previous) => ({
+      ...previous,
       [name]: value,
     }));
 
@@ -206,6 +274,7 @@ export default function ChatSidebar({
 
     try {
       setSavingProfile(true);
+
       setSettingsError("");
       setSettingsMessage("");
 
@@ -271,26 +340,31 @@ export default function ChatSidebar({
 
     if (!passwords.currentPassword) {
       setSettingsError("Enter your current password.");
+
       return;
     }
 
     if (!passwords.newPassword) {
       setSettingsError("Enter your new password.");
+
       return;
     }
 
     if (passwords.newPassword.length < 8) {
       setSettingsError("New password must be at least 8 characters.");
+
       return;
     }
 
     if (passwords.newPassword !== passwords.confirmPassword) {
       setSettingsError("New passwords do not match.");
+
       return;
     }
 
     try {
       setChangingPassword(true);
+
       setSettingsError("");
       setSettingsMessage("");
 
@@ -344,16 +418,21 @@ export default function ChatSidebar({
       "Are you sure you want to permanently delete your account?",
     );
 
-    if (!confirmed) return;
+    if (!confirmed) {
+      return;
+    }
 
     const secondConfirm = window.confirm(
       "All your conversations and messages may be deleted. Continue?",
     );
 
-    if (!secondConfirm) return;
+    if (!secondConfirm) {
+      return;
+    }
 
     try {
       setDeletingAccount(true);
+
       setSettingsError("");
 
       const response = await fetch(`${API_URL}/users/me`, {
@@ -417,6 +496,7 @@ export default function ChatSidebar({
 
           <div>
             <h2>Settings</h2>
+
             <span>Manage your account</span>
           </div>
         </div>
@@ -542,7 +622,7 @@ export default function ChatSidebar({
             </div>
           </form>
 
-          {/* DELETE ACCOUNT */}
+          {/* DANGER ZONE */}
 
           <div className="settings-section danger-section">
             <h3>Danger zone</h3>
@@ -600,19 +680,6 @@ export default function ChatSidebar({
           >
             +
           </button>
-
-          {/* <button
-            type="button"
-            onClick={() => {
-              setShowSettings(true);
-              setSettingsError("");
-              setSettingsMessage("");
-            }}
-            className="settings-btn"
-            title="Settings"
-          >
-            ⚙
-          </button> */}
         </div>
       </div>
 
@@ -654,50 +721,88 @@ export default function ChatSidebar({
               const lastMessage =
                 conversation?.lastMessage || "No messages yet";
 
+              const conversationId =
+                conversation?.conversationId || conversation?._id;
+
               return (
-                <button
-                  type="button"
-                  key={
-                    conversation._id || conversation.conversationId || userId
-                  }
-                  className={`conversation-item ${
+                <div
+                  key={conversationId || userId}
+                  className={`conversation-wrapper ${
                     String(activeId) === String(userId) ? "active" : ""
                   }`}
-                  onClick={() => handleSelect(conversation)}
                 >
-                  <div className="conversation-avatar">
-                    {user?.avatar ? (
-                      <img src={user.avatar} alt={name} />
-                    ) : (
-                      initials(name)
-                    )}
-                  </div>
+                  {/* CHAT BUTTON */}
 
-                  <div className="conversation-info">
-                    <div className="conversation-top">
-                      <strong>{name}</strong>
-
-                      {conversation?.lastMessageAt && (
-                        <span>
-                          {new Date(
-                            conversation.lastMessageAt,
-                          ).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </span>
+                  <button
+                    type="button"
+                    className="conversation-item"
+                    onClick={() => handleSelect(conversation)}
+                  >
+                    <div className="conversation-avatar">
+                      {user?.avatar ? (
+                        <img src={user.avatar} alt={name} />
+                      ) : (
+                        initials(name)
                       )}
                     </div>
 
-                    <div className="conversation-bottom">
-                      <span>{lastMessage}</span>
+                    <div className="conversation-info">
+                      <div className="conversation-top">
+                        <strong>{name}</strong>
 
-                      {conversation?.unreadCount > 0 && (
-                        <b>{conversation.unreadCount}</b>
-                      )}
+                        {conversation?.lastMessageAt && (
+                          <span>
+                            {new Date(
+                              conversation.lastMessageAt,
+                            ).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="conversation-bottom">
+                        <span>{lastMessage}</span>
+
+                        {conversation?.unreadCount > 0 && (
+                          <b>{conversation.unreadCount}</b>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+
+                  {/* DELETE CONVERSATION BUTTON */}
+
+                  <button
+                    type="button"
+                    className="delete-conversation-btn"
+                    onClick={(event) => {
+                      event.stopPropagation();
+
+                      handleDeleteConversation(conversation);
+                    }}
+                    title={`Delete conversation with ${name}`}
+                    aria-label={`Delete conversation with ${name}`}
+                  >
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 6h18" />
+                      <path d="M8 6V4h8v2" />
+                      <path d="M19 6l-1 14H6L5 6" />
+                      <path d="M10 11v5" />
+                      <path d="M14 11v5" />
+                    </svg>
+                  </button>
+                </div>
               );
             })}
           </div>
@@ -705,7 +810,7 @@ export default function ChatSidebar({
       </div>
 
       {/* ==========================================
-          BOTTOM PROFILE / SETTINGS / LOGOUT
+          BOTTOM PROFILE / SETTINGS
       ========================================== */}
 
       <div className="sidebar-bottom">
@@ -730,30 +835,16 @@ export default function ChatSidebar({
           className="sidebar-bottom-btn"
           onClick={() => {
             setShowSettings(true);
+
             setSettingsError("");
+
             setSettingsMessage("");
           }}
         >
-          <span className="sidebar-bottom-icon">⚙</span>
+          <span className="sidebar-bottom-icon">⚙️</span>
 
           <span>Settings</span>
         </button>
-
-        {/* LOGOUT */}
-
-        {/* <button
-          type="button"
-          className="sidebar-bottom-btn logout-bottom-btn"
-          onClick={() => {
-            if (onLogout) {
-              onLogout();
-            }
-          }}
-        >
-          <span className="sidebar-bottom-icon">↪</span>
-
-          <span>Log out</span>
-        </button> */}
       </div>
     </aside>
   );

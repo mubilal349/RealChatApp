@@ -1,5 +1,6 @@
 import Conversation from "../models/Conversation.js";
 import User from "../models/User.js";
+import Message from "../models/Message.js";
 
 // ==========================================
 // CREATE CONVERSATION
@@ -120,6 +121,61 @@ export const getConversations = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to load conversations",
+      error: error.message,
+    });
+  }
+};
+
+// ==========================================
+// DELETE CONVERSATION
+// ==========================================
+
+export const deleteConversation = async (req, res) => {
+  try {
+    const currentUserId = req.user._id;
+    const { conversationId } = req.params;
+
+    console.log("========== DELETE CONVERSATION ==========");
+    console.log("Current user:", currentUserId);
+    console.log("Conversation:", conversationId);
+
+    if (!conversationId) {
+      return res.status(400).json({
+        success: false,
+        message: "Conversation ID is required",
+      });
+    }
+
+    const conversation = await Conversation.findOne({
+      _id: conversationId,
+      participants: currentUserId,
+    });
+
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        message: "Conversation not found",
+      });
+    }
+
+    // Delete messages
+    await Message.deleteMany({
+      conversationId: conversation._id,
+    });
+
+    // Delete conversation
+    await Conversation.findByIdAndDelete(conversation._id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Conversation deleted successfully",
+    });
+  } catch (error) {
+    console.error("DELETE CONVERSATION ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete conversation",
       error: error.message,
     });
   }

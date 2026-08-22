@@ -256,3 +256,38 @@ export const deleteMessage = async (messageId) => {
 
   return data;
 };
+
+// ==========================================
+// DELETE CONVERSATION
+// ==========================================
+
+export const deleteConversation = async (conversationId) => {
+  if (!conversationId) {
+    throw new Error("Conversation ID is required");
+  }
+
+  const response = await fetch(`${API_URL}/conversations/${conversationId}`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+  });
+
+  const raw = await response.text();
+
+  console.log("DELETE CONVERSATION:", response.status, raw);
+
+  let data = {};
+
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch (error) {
+    throw new Error(`Server returned an invalid response (${response.status})`);
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || data.error || "Failed to delete conversation",
+    );
+  }
+
+  return data;
+};
