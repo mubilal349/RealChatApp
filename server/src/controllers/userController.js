@@ -245,3 +245,52 @@ export const deleteAccount = async (req, res) => {
     });
   }
 };
+
+// ADD PROFILE IMAGE FUNCTION
+export const uploadProfileImage = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "Profile image is required.",
+      });
+    }
+
+    const user = await User.findById(req.user._id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    const avatarUrl = `/uploads/profiles/${req.file.filename}`;
+
+    user.avatar = avatarUrl;
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile image updated successfully.",
+      user: {
+        _id: user._id,
+        name: user.name,
+        username: user.username,
+        email: user.email,
+        avatar: user.avatar,
+        bio: user.bio,
+        description: user.description,
+      },
+    });
+  } catch (error) {
+    console.error("Profile image upload error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to upload profile image.",
+      error: error.message,
+    });
+  }
+};

@@ -6,6 +6,7 @@ import {
 import "./ChatSidebar.css";
 
 const API_URL = "http://localhost:8000/api";
+const SERVER_URL = "http://localhost:8000";
 
 // ==========================================
 // HELPERS
@@ -31,6 +32,26 @@ function initials(name = "") {
     .toUpperCase();
 }
 
+function getAvatarUrl(avatar) {
+  if (!avatar) {
+    return "";
+  }
+
+  if (
+    avatar.startsWith("http://") ||
+    avatar.startsWith("https://") ||
+    avatar.startsWith("data:")
+  ) {
+    return avatar;
+  }
+
+  if (avatar.startsWith("/")) {
+    return `${SERVER_URL}${avatar}`;
+  }
+
+  return `${SERVER_URL}/${avatar}`;
+}
+
 // ==========================================
 // COMPONENT
 // ==========================================
@@ -43,21 +64,37 @@ export default function ChatSidebar({
   onNewChat,
   onLogout,
 }) {
+  // ==========================================
+  // CONVERSATIONS
+  // ==========================================
+
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // ==========================================
   // SETTINGS
+  // ==========================================
+
   const [showSettings, setShowSettings] = useState(false);
 
+  // ==========================================
   // PROFILE
+  // ==========================================
+
   const [profile, setProfile] = useState({
     username: "",
     bio: "",
     description: "",
+    avatar: "",
   });
 
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  // ==========================================
   // PASSWORD
+  // ==========================================
+
   const [passwords, setPasswords] = useState({
     currentPassword: "",
     newPassword: "",
@@ -67,6 +104,10 @@ export default function ChatSidebar({
   const [savingProfile, setSavingProfile] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+
+  // ==========================================
+  // SETTINGS MESSAGES
+  // ==========================================
 
   const [settingsMessage, setSettingsMessage] = useState("");
   const [settingsError, setSettingsError] = useState("");
@@ -85,22 +126,25 @@ export default function ChatSidebar({
   };
 
   // ==========================================
-  // LOAD USER
+  // LOAD CURRENT USER
   // ==========================================
 
   useEffect(() => {
     try {
       const storedUser = localStorage.getItem("user");
 
-      if (storedUser) {
-        const user = JSON.parse(storedUser);
-
-        setProfile({
-          username: user.username || "",
-          bio: user.bio || "",
-          description: user.description || "",
-        });
+      if (!storedUser) {
+        return;
       }
+
+      const user = JSON.parse(storedUser);
+
+      setProfile({
+        username: user.username || "",
+        bio: user.bio || "",
+        description: user.description || "",
+        avatar: user.avatar || "",
+      });
     } catch (error) {
       console.error("Failed to load user:", error);
     }
@@ -141,7 +185,6 @@ export default function ChatSidebar({
 
   const handleSelect = (conversation) => {
     const user = getUser(conversation);
-
     const userId = getId(user);
 
     if (!userId) {
@@ -171,6 +214,123 @@ export default function ChatSidebar({
   };
 
   // ==========================================
+  // PROFILE IMAGE UPLOAD
+  // ==========================================
+
+  const handleAvatarUpload = async (event) => {
+    const file = event.target.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    // Validate image
+    if (!file.type.startsWith("image/")) {
+      setSettingsError("Please select a valid image file.");
+      event.target.value = "";
+      return;
+    }
+
+    // Maximum 5MB
+    if (file.size > 5 * 1024 * 1024) {
+      setSettingsError("Image must be smaller than 5MB.");
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      setUploadingAvatar(true);
+      setSettingsError("");
+      setSettingsMessage("");
+
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Authentication required.");
+      }
+
+      const formData = new FormData();
+
+      formData.append("avatar", file);
+
+      const response = await fetch(`${API_URL}/users/profile/image`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const raw = await response.text();
+
+      let data;
+
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        throw new Error("Server returned an invalid response.");
+      }
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || data.error || "Failed to upload profile image.",
+        );
+      }
+
+      const updatedUser = data.user;
+
+      if (!updatedUser) {
+        throw new Error(
+          "Profile image uploaded, but updated user was not returned.",
+        );
+      }
+
+      // ==========================================
+      // UPDATE REACT PROFILE
+      // ==========================================
+
+      setProfile((previous) => ({
+        ...previous,
+        username: updatedUser.username || previous.username,
+        bio: updatedUser.bio || previous.bio,
+        description: updatedUser.description || previous.description,
+        avatar: updatedUser.avatar || "",
+      }));
+
+      // ==========================================
+      // UPDATE LOCAL STORAGE
+      // ==========================================
+
+      const storedUser = localStorage.getItem("user");
+
+      if (storedUser) {
+        const currentUser = JSON.parse(storedUser);
+
+        const updatedLocalUser = {
+          ...currentUser,
+          ...updatedUser,
+          avatar: updatedUser.avatar || "",
+        };
+
+        localStorage.setItem("user", JSON.stringify(updatedLocalUser));
+      }
+
+      setSettingsMessage("Profile image updated successfully.");
+
+      console.log("Profile image uploaded:", updatedUser.avatar);
+    } catch (error) {
+      console.error("Avatar upload error:", error);
+
+      setSettingsError(error.message || "Failed to upload profile image.");
+    } finally {
+      setUploadingAvatar(false);
+
+      // Reset file input
+      event.target.value = "";
+    }
+  };
+
+  // ==========================================
   // DELETE CONVERSATION
   // ==========================================
 
@@ -183,7 +343,6 @@ export default function ChatSidebar({
 
     const name = user?.name || user?.username || user?.email || "this user";
 
-    // Make sure conversation ID exists
     if (!conversationId) {
       console.error("Conversation ID missing:", conversation);
 
@@ -192,7 +351,6 @@ export default function ChatSidebar({
       return;
     }
 
-    // Confirm deletion
     const confirmed = window.confirm(`Delete your conversation with ${name}?`);
 
     if (!confirmed) {
@@ -202,12 +360,8 @@ export default function ChatSidebar({
     try {
       setError("");
 
-      console.log("Deleting conversation:", conversationId);
-
-      // Call backend
       await deleteConversation(conversationId);
 
-      // Remove conversation from sidebar immediately
       setConversations((previous) =>
         previous.filter((item) => {
           const itemId = item?.conversationId || item?._id;
@@ -216,8 +370,6 @@ export default function ChatSidebar({
         }),
       );
 
-      // If this conversation is currently open,
-      // clear the active chat
       if (userId && String(activeId) === String(userId)) {
         onSelectChat(null, null);
       }
@@ -234,8 +386,8 @@ export default function ChatSidebar({
   // PROFILE INPUT
   // ==========================================
 
-  const handleProfileChange = (e) => {
-    const { name, value } = e.target;
+  const handleProfileChange = (event) => {
+    const { name, value } = event.target;
 
     setProfile((previous) => ({
       ...previous,
@@ -250,8 +402,8 @@ export default function ChatSidebar({
   // PASSWORD INPUT
   // ==========================================
 
-  const handlePasswordChange = (e) => {
-    const { name, value } = e.target;
+  const handlePasswordChange = (event) => {
+    const { name, value } = event.target;
 
     setPasswords((previous) => ({
       ...previous,
@@ -266,8 +418,8 @@ export default function ChatSidebar({
   // SAVE PROFILE
   // ==========================================
 
-  const handleSaveProfile = async (e) => {
-    e.preventDefault();
+  const handleSaveProfile = async (event) => {
+    event.preventDefault();
 
     if (!profile.username.trim()) {
       setSettingsError("Username is required.");
@@ -337,8 +489,8 @@ export default function ChatSidebar({
   // CHANGE PASSWORD
   // ==========================================
 
-  const handleChangePassword = async (e) => {
-    e.preventDefault();
+  const handleChangePassword = async (event) => {
+    event.preventDefault();
 
     if (!passwords.currentPassword) {
       setSettingsError("Enter your current password.");
@@ -503,13 +655,26 @@ export default function ChatSidebar({
                 setSettingsError("");
                 setSettingsMessage("");
               }}
+              aria-label="Back"
+              title="Back"
             >
-              ←
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
             </button>
 
             <div>
               <h2>Settings</h2>
-
               <span>Manage your account</span>
             </div>
           </div>
@@ -524,6 +689,48 @@ export default function ChatSidebar({
             {settingsError && (
               <div className="settings-error">{settingsError}</div>
             )}
+
+            {/* PROFILE IMAGE */}
+
+            <div className="settings-section">
+              <h3>Profile photo</h3>
+
+              <div className="profile-image-section">
+                <div className="profile-image-preview">
+                  {profile.avatar ? (
+                    <img
+                      src={getAvatarUrl(profile.avatar)}
+                      alt={profile.username || "Profile"}
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : (
+                    initials(profile.username || "User")
+                  )}
+                </div>
+
+                <div className="profile-image-actions">
+                  <label
+                    htmlFor="profile-image-input"
+                    className="profile-image-btn"
+                  >
+                    {uploadingAvatar ? "Uploading..." : "Change profile photo"}
+                  </label>
+
+                  <input
+                    id="profile-image-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleAvatarUpload}
+                    disabled={uploadingAvatar}
+                    hidden
+                  />
+
+                  <small>JPG, PNG, WEBP or GIF. Maximum 5MB.</small>
+                </div>
+              </div>
+            </div>
 
             {/* PROFILE */}
 
@@ -693,6 +900,7 @@ export default function ChatSidebar({
             onClick={onNewChat}
             className="new-chat-btn"
             title="New chat"
+            aria-label="New chat"
           >
             +
           </button>
@@ -754,9 +962,17 @@ export default function ChatSidebar({
                     className="conversation-item"
                     onClick={() => handleSelect(conversation)}
                   >
+                    {/* OTHER USER AVATAR */}
+
                     <div className="conversation-avatar">
                       {user?.avatar ? (
-                        <img src={user.avatar} alt={name} />
+                        <img
+                          src={getAvatarUrl(user.avatar)}
+                          alt={name}
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                        />
                       ) : (
                         initials(name)
                       )}
@@ -788,7 +1004,7 @@ export default function ChatSidebar({
                     </div>
                   </button>
 
-                  {/* DELETE CONVERSATION BUTTON */}
+                  {/* DELETE CONVERSATION */}
 
                   <button
                     type="button"
@@ -810,6 +1026,7 @@ export default function ChatSidebar({
                       strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      aria-hidden="true"
                     >
                       <path d="M3 6h18" />
                       <path d="M8 6V4h8v2" />
@@ -826,15 +1043,25 @@ export default function ChatSidebar({
       </div>
 
       {/* ==========================================
-          BOTTOM PROFILE / SETTINGS
+          BOTTOM PROFILE
       ========================================== */}
 
       <div className="sidebar-bottom">
-        {/* PROFILE */}
+        {/* CURRENT USER PROFILE */}
 
         <div className="sidebar-profile">
           <div className="sidebar-profile-avatar">
-            {initials(profile.username || "User")}
+            {profile.avatar ? (
+              <img
+                src={getAvatarUrl(profile.avatar)}
+                alt={profile.username || "User"}
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+              />
+            ) : (
+              initials(profile.username || "User")
+            )}
           </div>
 
           <div className="sidebar-profile-info">
@@ -851,9 +1078,7 @@ export default function ChatSidebar({
           className="sidebar-bottom-btn"
           onClick={() => {
             setShowSettings(true);
-
             setSettingsError("");
-
             setSettingsMessage("");
           }}
         >

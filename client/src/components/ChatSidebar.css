@@ -204,6 +204,7 @@
   width: 100%;
 }
 
+/* Conversation Avatar (Now supports Images) */
 .conversation-avatar {
   width: 44px;
   height: 44px;
@@ -330,6 +331,7 @@
   min-width: 0;
 }
 
+/* Sidebar Profile Avatar (Now supports Images) */
 .sidebar-profile-avatar {
   width: 36px;
   height: 36px;
@@ -342,7 +344,14 @@
   font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
+  overflow: hidden;
   color: var(--text-secondary);
+}
+
+.sidebar-profile-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .sidebar-profile-info {
@@ -411,7 +420,6 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  font-size: 18px;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -476,6 +484,76 @@
   padding-bottom: 10px;
 }
 
+/* ==========================================
+   PROFILE IMAGE UPLOAD SECTION
+   ========================================== */
+.profile-image-section {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.profile-image-preview {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background-color: var(--bg-primary);
+  border: 2px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 700;
+  flex-shrink: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+}
+
+.profile-image-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-image-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-image-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.profile-image-btn:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--text-muted);
+}
+
+.profile-image-actions small {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* ==========================================
+   SETTINGS FORM FIELDS
+   ========================================== */
 .settings-field {
   display: flex;
   flex-direction: column;
@@ -543,7 +621,9 @@
   cursor: not-allowed;
 }
 
-/* Danger Zone */
+/* ==========================================
+   DANGER ZONE
+   ========================================== */
 .danger-section {
   border: 1px solid rgba(255, 51, 51, 0.3);
   border-radius: 8px;
@@ -586,7 +666,9 @@
   cursor: not-allowed;
 }
 
-/* Settings Footer */
+/* ==========================================
+   SETTINGS FOOTER
+   ========================================== */
 .settings-footer {
   padding: 15px 20px;
   border-top: 1px solid var(--border-color);
@@ -631,6 +713,17 @@
     padding: 15px;
   }
 
+  /* Stack image and buttons vertically on very small screens if needed */
+  .profile-image-section {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .profile-image-actions {
+    align-items: center;
+  }
+
   .danger-section {
     padding: 15px !important;
   }
@@ -640,4 +733,26 @@
   .chat-sidebar {
     width: 95vw;
   }
+}
+
+.avatar {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e5e7eb;
+  color: #374151;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.chat-header-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }

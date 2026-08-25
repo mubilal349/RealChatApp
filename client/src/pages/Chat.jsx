@@ -80,6 +80,20 @@ const getAudioUrl = (audioUrl) => {
 };
 
 // ==========================================
+// AVATAR URL HELPER
+// ==========================================
+
+const getAvatarUrl = (avatar) => {
+  if (!avatar) return "";
+
+  if (avatar.startsWith("http://") || avatar.startsWith("https://")) {
+    return avatar;
+  }
+
+  return `http://localhost:8000${avatar}`;
+};
+
+// ==========================================
 // CHAT
 // ==========================================
 
@@ -1470,11 +1484,23 @@ export default function Chat() {
 
             {activeContact && (
               <div className="avatar">
-                {initials(
-                  activeContact.user?.name ||
-                    activeContact.user?.username ||
-                    activeContact.user?.email ||
-                    "User",
+                {activeContact.user?.avatar ? (
+                  <img
+                    src={getAvatarUrl(activeContact.user.avatar)}
+                    alt={
+                      activeContact.user?.name ||
+                      activeContact.user?.username ||
+                      "User"
+                    }
+                    className="chat-header-avatar"
+                  />
+                ) : (
+                  initials(
+                    activeContact.user?.name ||
+                      activeContact.user?.username ||
+                      activeContact.user?.email ||
+                      "User",
+                  )
                 )}
               </div>
             )}
