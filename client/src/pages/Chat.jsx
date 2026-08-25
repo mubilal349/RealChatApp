@@ -56,7 +56,7 @@ function normalizeMessages(data) {
 }
 
 // ==========================================
-// AUDIO URL HELPER
+// AUDIO URL
 // ==========================================
 
 const getAudioUrl = (audioUrl) => {
@@ -64,7 +64,6 @@ const getAudioUrl = (audioUrl) => {
     return "";
   }
 
-  // Already a complete URL
   if (
     audioUrl.startsWith("http://") ||
     audioUrl.startsWith("https://") ||
@@ -73,14 +72,13 @@ const getAudioUrl = (audioUrl) => {
     return audioUrl;
   }
 
-  // Make sure there is a leading slash
   const normalizedUrl = audioUrl.startsWith("/") ? audioUrl : `/${audioUrl}`;
 
   return `http://localhost:8000${normalizedUrl}`;
 };
 
 // ==========================================
-// AVATAR URL HELPER
+// AVATAR URL
 // ==========================================
 
 const getAvatarUrl = (avatar) => {
@@ -135,11 +133,20 @@ export default function Chat() {
   // ========================================
 
   const [callStatus, setCallStatus] = useState("idle");
-
   const [isMuted, setIsMuted] = useState(false);
 
   const [incomingCall, setIncomingCall] = useState(null);
   const [callPeerId, setCallPeerId] = useState(null);
+
+  // ========================================
+  // VIDEO CALL
+  // ========================================
+
+  const [videoCallStatus, setVideoCallStatus] = useState("idle");
+  const [isCameraOff, setIsCameraOff] = useState(false);
+
+  const [incomingVideoCall, setIncomingVideoCall] = useState(null);
+  const [videoCallPeerId, setVideoCallPeerId] = useState(null);
 
   // ========================================
   // REFS
@@ -147,9 +154,17 @@ export default function Chat() {
 
   const localStreamRef = useRef(null);
   const peerConnectionRef = useRef(null);
+
   const remoteAudioRef = useRef(null);
 
+  const localVideoRef = useRef(null);
+  const remoteVideoRef = useRef(null);
+
   const listEndRef = useRef(null);
+
+  // IMPORTANT:
+  // ICE candidates can arrive before remote description.
+  const pendingIceCandidatesRef = useRef([]);
 
   // ========================================
   // CURRENT USER
@@ -206,7 +221,6 @@ export default function Chat() {
 
       let mimeType = "audio/webm";
 
-      // Check browser support
       if (!MediaRecorder.isTypeSupported("audio/webm")) {
         if (MediaRecorder.isTypeSupported("audio/ogg")) {
           mimeType = "audio/ogg";
@@ -243,10 +257,6 @@ export default function Chat() {
           const audioBlob = new Blob(chunks, {
             type: mimeType,
           });
-
-          console.log("🎤 Voice recording complete");
-          console.log("🎤 Audio type:", audioBlob.type);
-          console.log("🎤 Audio size:", audioBlob.size);
 
           stream.getTracks().forEach((track) => track.stop());
 
@@ -312,27 +322,13 @@ export default function Chat() {
         throw new Error("Authentication required. Please login again.");
       }
 
-      console.log("================================");
-      console.log("🎤 SENDING VOICE MESSAGE");
-      console.log("Receiver:", activeId);
-      console.log("Audio type:", audioBlob.type);
-      console.log("Audio size:", audioBlob.size);
-      console.log("================================");
-
-      // ======================================
-      // FIND CONVERSATION
-      // ======================================
-
       const contact = contacts.find(
         (item) => getUserId(item?.user) === String(activeId),
       );
 
       let conversationId = contact?.conversationId;
 
-      // Create conversation if necessary
       if (!conversationId) {
-        console.log("No conversation ID. Creating conversation...");
-
         const conversation = await createConversation(activeId);
 
         conversationId = conversation?._id || conversation?.id;
@@ -355,12 +351,6 @@ export default function Chat() {
         );
       }
 
-      console.log("💬 Conversation ID:", conversationId);
-
-      // ======================================
-      // UPLOAD AUDIO FILE
-      // ======================================
-
       const formData = new FormData();
 
       let extension = "webm";
@@ -375,8 +365,6 @@ export default function Chat() {
 
       formData.append("audio", audioBlob, `voice-${Date.now()}.${extension}`);
 
-      console.log("📤 Uploading voice file...");
-
       const uploadResponse = await fetch(
         "http://localhost:8000/api/messages/upload-audio",
         {
@@ -389,10 +377,6 @@ export default function Chat() {
       );
 
       const uploadText = await uploadResponse.text();
-
-      console.log("📡 Upload status:", uploadResponse.status);
-
-      console.log("📡 Upload response:", uploadText);
 
       let uploadData;
 
@@ -416,47 +400,26 @@ export default function Chat() {
         throw new Error("Server did not return audioUrl.");
       }
 
-      console.log("✅ Audio uploaded:", audioUrl);
-
-      // ======================================
-      // CREATE VOICE MESSAGE IN DATABASE
-      // ======================================
-
-      console.log("📨 Creating voice message in MongoDB...");
-
       const voiceResponse = await fetch(
         "http://localhost:8000/api/messages/voice",
         {
           method: "POST",
-
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-
           body: JSON.stringify({
             conversationId,
             receiver: activeId,
-
-            // IMPORTANT
-            // Your Message model previously required text.
-            // We send an empty value for voice messages.
             text: "",
-
             messageType: "voice",
-
             audioUrl,
-
             audioDuration: 0,
           }),
         },
       );
 
       const voiceText = await voiceResponse.text();
-
-      console.log("📡 Voice status:", voiceResponse.status);
-
-      console.log("📡 Voice response:", voiceText);
 
       let voiceData;
 
@@ -470,40 +433,22 @@ export default function Chat() {
         throw new Error(voiceData.message || "Failed to create voice message.");
       }
 
-      console.log("✅ Voice message created:", voiceData);
-
-      // ======================================
-      // GET CREATED MESSAGE
-      // ======================================
-
       const newMessage = voiceData.data || voiceData.message || voiceData;
 
       if (!newMessage || typeof newMessage !== "object") {
         throw new Error("Invalid voice message returned from server.");
       }
 
-      // ======================================
-      // ADD TO SENDER UI
-      // ======================================
-
       setMessages((previousMessages) => [...previousMessages, newMessage]);
-
-      // ======================================
-      // UPDATE SIDEBAR
-      // ======================================
 
       setContacts((previousContacts) =>
         previousContacts.map((item) => {
           if (getUserId(item?.user) === String(activeId)) {
             return {
               ...item,
-
               conversationId,
-
               lastMessage: "🎤 Voice message",
-
               lastMessageAt: newMessage?.createdAt || new Date().toISOString(),
-
               unreadCount: 0,
             };
           }
@@ -511,12 +456,6 @@ export default function Chat() {
           return item;
         }),
       );
-
-      console.log("🎉 VOICE MESSAGE SENT SUCCESSFULLY");
-
-      // ======================================
-      // REFRESH SIDEBAR
-      // ======================================
 
       try {
         const refreshed = await getConversations();
@@ -535,7 +474,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // SEND VIDO MESSAGE
+  // SEND VIDEO MESSAGE
   // ========================================
 
   const sendVideoMessage = async (file) => {
@@ -550,18 +489,20 @@ export default function Chat() {
         throw new Error("Authentication required.");
       }
 
-      // Find conversation
       const contact = contacts.find(
         (item) => getUserId(item?.user) === String(activeId),
       );
 
       let conversationId = contact?.conversationId;
 
-      // Create conversation if needed
       if (!conversationId) {
         const conversation = await createConversation(activeId);
 
         conversationId = conversation?._id || conversation?.id;
+
+        if (!conversationId) {
+          throw new Error("Conversation ID is missing.");
+        }
       }
 
       const formData = new FormData();
@@ -575,11 +516,9 @@ export default function Chat() {
         "http://localhost:8000/api/messages/upload-file",
         {
           method: "POST",
-
           headers: {
             Authorization: `Bearer ${token}`,
           },
-
           body: formData,
         },
       );
@@ -603,8 +542,9 @@ export default function Chat() {
   };
 
   // ========================================
-  // SEND DOCUMENTS
+  // SEND DOCUMENT
   // ========================================
+
   const sendDocument = async (file) => {
     try {
       if (!activeId) {
@@ -612,6 +552,10 @@ export default function Chat() {
       }
 
       const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Authentication required.");
+      }
 
       const contact = contacts.find(
         (item) => getUserId(item?.user) === String(activeId),
@@ -623,27 +567,26 @@ export default function Chat() {
         const conversation = await createConversation(activeId);
 
         conversationId = conversation?._id || conversation?.id;
+
+        if (!conversationId) {
+          throw new Error("Conversation ID is missing.");
+        }
       }
 
       const formData = new FormData();
 
       formData.append("file", file);
-
       formData.append("conversationId", conversationId);
-
       formData.append("receiver", activeId);
-
       formData.append("messageType", "file");
 
       const response = await fetch(
         "http://localhost:8000/api/messages/upload-file",
         {
           method: "POST",
-
           headers: {
             Authorization: `Bearer ${token}`,
           },
-
           body: formData,
         },
       );
@@ -663,15 +606,25 @@ export default function Chat() {
   };
 
   // ========================================
-  // VOICE CALL CLEANUP
+  // CLEANUP MEDIA
   // ========================================
 
-  const cleanupCall = () => {
+  const stopLocalStream = () => {
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => track.stop());
 
       localStreamRef.current = null;
     }
+  };
+
+  // ========================================
+  // VOICE CALL CLEANUP
+  // ========================================
+
+  const cleanupCall = () => {
+    console.log("📴 Cleaning voice call");
+
+    stopLocalStream();
 
     if (peerConnectionRef.current) {
       peerConnectionRef.current.ontrack = null;
@@ -682,6 +635,8 @@ export default function Chat() {
 
       peerConnectionRef.current = null;
     }
+
+    pendingIceCandidatesRef.current = [];
 
     if (remoteAudioRef.current) {
       remoteAudioRef.current.srcObject = null;
@@ -694,7 +649,42 @@ export default function Chat() {
   };
 
   // ========================================
-  // CREATE WEBRTC CONNECTION
+  // VIDEO CALL CLEANUP
+  // ========================================
+
+  const cleanupVideoCall = () => {
+    console.log("🎥 Cleaning video call");
+
+    stopLocalStream();
+
+    if (peerConnectionRef.current) {
+      peerConnectionRef.current.ontrack = null;
+      peerConnectionRef.current.onicecandidate = null;
+      peerConnectionRef.current.onconnectionstatechange = null;
+
+      peerConnectionRef.current.close();
+
+      peerConnectionRef.current = null;
+    }
+
+    pendingIceCandidatesRef.current = [];
+
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
+    }
+
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = null;
+    }
+
+    setIncomingVideoCall(null);
+    setVideoCallPeerId(null);
+    setVideoCallStatus("idle");
+    setIsCameraOff(false);
+  };
+
+  // ========================================
+  // CREATE VOICE PEER CONNECTION
   // ========================================
 
   const createPeerConnection = (receiverId) => {
@@ -711,6 +701,8 @@ export default function Chat() {
         return;
       }
 
+      console.log("🧊 Sending voice ICE candidate");
+
       socket.emit("ice-candidate", {
         receiverId,
         candidate: event.candidate,
@@ -718,7 +710,7 @@ export default function Chat() {
     };
 
     peerConnection.ontrack = (event) => {
-      console.log("🔊 Remote call audio received");
+      console.log("🔊 Remote voice received");
 
       if (remoteAudioRef.current) {
         remoteAudioRef.current.srcObject = event.streams[0];
@@ -730,7 +722,7 @@ export default function Chat() {
     };
 
     peerConnection.onconnectionstatechange = () => {
-      console.log("WebRTC connection:", peerConnection.connectionState);
+      console.log("Voice WebRTC:", peerConnection.connectionState);
 
       if (peerConnection.connectionState === "connected") {
         setCallStatus("connected");
@@ -749,6 +741,405 @@ export default function Chat() {
   };
 
   // ========================================
+  // CREATE VIDEO PEER CONNECTION
+  // ========================================
+
+  const createVideoPeerConnection = (receiverId) => {
+    console.log("🎥 Creating video peer connection:", receiverId);
+
+    const peerConnection = new RTCPeerConnection({
+      iceServers: [
+        {
+          urls: "stun:stun.l.google.com:19302",
+        },
+      ],
+    });
+
+    peerConnection.onicecandidate = (event) => {
+      if (!event.candidate) {
+        return;
+      }
+
+      console.log("🧊 Sending video ICE candidate");
+
+      socket.emit("ice-candidate", {
+        receiverId,
+        candidate: event.candidate,
+      });
+    };
+
+    peerConnection.ontrack = (event) => {
+      console.log("🎥 Remote video/audio track received");
+
+      const remoteStream = event.streams?.[0];
+
+      if (remoteVideoRef.current && remoteStream) {
+        remoteVideoRef.current.srcObject = remoteStream;
+
+        remoteVideoRef.current.play().catch((error) => {
+          console.warn("Remote video autoplay blocked:", error);
+        });
+      }
+    };
+
+    peerConnection.onconnectionstatechange = () => {
+      console.log("🎥 Video WebRTC:", peerConnection.connectionState);
+
+      if (peerConnection.connectionState === "connected") {
+        console.log("✅ VIDEO CALL CONNECTED");
+
+        setVideoCallStatus("connected");
+      }
+
+      if (
+        peerConnection.connectionState === "failed" ||
+        peerConnection.connectionState === "disconnected"
+      ) {
+        console.log("❌ VIDEO CONNECTION LOST");
+
+        cleanupVideoCall();
+      }
+
+      if (peerConnection.connectionState === "closed") {
+        cleanupVideoCall();
+      }
+    };
+
+    return peerConnection;
+  };
+
+  // ========================================
+  // ADD PENDING ICE
+  // ========================================
+
+  const flushPendingIceCandidates = async () => {
+    if (!peerConnectionRef.current) {
+      return;
+    }
+
+    if (!peerConnectionRef.current.remoteDescription) {
+      return;
+    }
+
+    const pending = pendingIceCandidatesRef.current;
+
+    pendingIceCandidatesRef.current = [];
+
+    for (const candidate of pending) {
+      try {
+        await peerConnectionRef.current.addIceCandidate(
+          new RTCIceCandidate(candidate),
+        );
+
+        console.log("🧊 Added pending ICE candidate");
+      } catch (error) {
+        console.error("Pending ICE error:", error);
+      }
+    }
+  };
+
+  // ========================================
+  // START VIDEO CALL
+  // ========================================
+
+  const startVideoCall = async () => {
+    if (!activeId) {
+      setError("Please select a contact first.");
+      return;
+    }
+
+    if (videoCallStatus !== "idle" || callStatus !== "idle") {
+      return;
+    }
+
+    try {
+      setError("");
+
+      console.log("================================");
+      console.log("🎥 STARTING VIDEO CALL");
+      console.log("Receiver:", activeId);
+      console.log("================================");
+
+      setVideoCallPeerId(String(activeId));
+      setVideoCallStatus("calling");
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: true,
+      });
+
+      localStreamRef.current = stream;
+
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+      }
+
+      const peerConnection = createVideoPeerConnection(activeId);
+
+      peerConnectionRef.current = peerConnection;
+
+      stream.getTracks().forEach((track) => {
+        peerConnection.addTrack(track, stream);
+      });
+
+      const offer = await peerConnection.createOffer();
+
+      await peerConnection.setLocalDescription(offer);
+
+      console.log("📤 Sending VIDEO call offer");
+
+      socket.emit("call-user", {
+        receiverId: String(activeId),
+        offer,
+        callType: "video",
+      });
+
+      console.log("📞 Video call request sent");
+    } catch (error) {
+      console.error("❌ Start video call error:", error);
+
+      cleanupVideoCall();
+
+      setError(
+        "Unable to access your camera or microphone. Please allow camera and microphone permission.",
+      );
+    }
+  };
+
+  // ========================================
+  // ACCEPT VIDEO CALL
+  // ========================================
+
+  const acceptVideoCall = async () => {
+    if (!incomingVideoCall) {
+      return;
+    }
+
+    const { callerId, offer } = incomingVideoCall;
+
+    try {
+      console.log("================================");
+      console.log("🎥 ACCEPTING VIDEO CALL");
+      console.log("Caller:", callerId);
+      console.log("================================");
+
+      setError("");
+      setVideoCallPeerId(String(callerId));
+      setVideoCallStatus("connecting");
+
+      // Check browser support
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error(
+          "Camera and microphone access is not supported by this browser.",
+        );
+      }
+
+      // Check available devices
+      const devices = await navigator.mediaDevices.enumerateDevices();
+
+      const camera = devices.find((device) => device.kind === "videoinput");
+
+      const microphone = devices.find((device) => device.kind === "audioinput");
+
+      console.log("🎥 Camera:", camera);
+      console.log("🎤 Microphone:", microphone);
+
+      if (!camera) {
+        throw new Error("No camera was detected. Please connect a camera.");
+      }
+
+      if (!microphone) {
+        throw new Error(
+          "No microphone was detected. Please connect a microphone.",
+        );
+      }
+
+      // ==========================================
+      // GET CAMERA + MICROPHONE
+      // ==========================================
+
+      let stream;
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: true,
+        });
+      } catch (mediaError) {
+        console.error("❌ getUserMedia FAILED");
+        console.error("Name:", mediaError.name);
+        console.error("Message:", mediaError.message);
+
+        if (mediaError.name === "NotAllowedError") {
+          throw new Error(
+            "Camera/microphone permission was denied. Allow camera and microphone access in your browser.",
+          );
+        }
+
+        if (mediaError.name === "NotFoundError") {
+          throw new Error("Camera or microphone was not found.");
+        }
+
+        if (mediaError.name === "NotReadableError") {
+          throw new Error(
+            "Camera or microphone is already being used by another application or browser tab.",
+          );
+        }
+
+        if (mediaError.name === "OverconstrainedError") {
+          throw new Error(
+            "The selected camera does not support the requested settings.",
+          );
+        }
+
+        if (mediaError.name === "SecurityError") {
+          throw new Error("Browser security blocked camera/microphone access.");
+        }
+
+        throw new Error(
+          `Unable to start camera: ${mediaError.message || mediaError.name}`,
+        );
+      }
+
+      console.log("✅ Camera + microphone started");
+
+      localStreamRef.current = stream;
+
+      // ==========================================
+      // LOCAL VIDEO
+      // ==========================================
+
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = stream;
+
+        try {
+          await localVideoRef.current.play();
+        } catch (error) {
+          console.warn("Local video play warning:", error);
+        }
+      }
+
+      // ==========================================
+      // CREATE PEER CONNECTION
+      // ==========================================
+
+      const peerConnection = createVideoPeerConnection(String(callerId));
+
+      peerConnectionRef.current = peerConnection;
+
+      // ==========================================
+      // ADD LOCAL TRACKS
+      // ==========================================
+
+      stream.getTracks().forEach((track) => {
+        console.log("➕ Adding local track:", track.kind, track.id);
+
+        peerConnection.addTrack(track, stream);
+      });
+
+      // ==========================================
+      // SET REMOTE OFFER
+      // ==========================================
+
+      console.log("📥 Setting remote offer");
+
+      await peerConnection.setRemoteDescription(
+        new RTCSessionDescription(offer),
+      );
+
+      console.log("✅ Remote offer set");
+
+      // ==========================================
+      // ADD PENDING ICE
+      // ==========================================
+
+      await flushPendingIceCandidates();
+
+      // ==========================================
+      // CREATE ANSWER
+      // ==========================================
+
+      const answer = await peerConnection.createAnswer();
+
+      await peerConnection.setLocalDescription(answer);
+
+      console.log("📤 Sending video call answer");
+
+      socket.emit("call-accepted", {
+        callerId: String(callerId),
+        answer,
+        callType: "video",
+      });
+
+      setIncomingVideoCall(null);
+
+      setVideoCallStatus("connecting");
+
+      console.log("✅ VIDEO CALL ANSWER SENT");
+    } catch (error) {
+      console.error("❌ Accept video call error:", error);
+
+      cleanupVideoCall();
+
+      setError(error.message || "Unable to access your camera or microphone.");
+    }
+  };
+
+  // ========================================
+  // DECLINE VIDEO CALL
+  // ========================================
+
+  const declineVideoCall = () => {
+    console.log("❌ Declining video call");
+
+    if (incomingVideoCall?.callerId) {
+      socket.emit("end-call", {
+        receiverId: String(incomingVideoCall.callerId),
+      });
+    }
+
+    cleanupVideoCall();
+  };
+
+  // ========================================
+  // END VIDEO CALL
+  // ========================================
+
+  const endVideoCall = () => {
+    const receiverId = videoCallPeerId || activeId;
+
+    console.log("📴 Ending video call:", receiverId);
+
+    if (receiverId) {
+      socket.emit("end-call", {
+        receiverId: String(receiverId),
+      });
+    }
+
+    cleanupVideoCall();
+  };
+
+  // ========================================
+  // TOGGLE CAMERA
+  // ========================================
+
+  const toggleCamera = () => {
+    if (!localStreamRef.current) {
+      return;
+    }
+
+    const videoTrack = localStreamRef.current.getVideoTracks()[0];
+
+    if (!videoTrack) {
+      return;
+    }
+
+    videoTrack.enabled = !videoTrack.enabled;
+
+    setIsCameraOff(!videoTrack.enabled);
+  };
+
+  // ========================================
   // START VOICE CALL
   // ========================================
 
@@ -756,6 +1147,10 @@ export default function Chat() {
     if (!activeId) {
       setError("Please select a contact first.");
 
+      return;
+    }
+
+    if (callStatus !== "idle" || videoCallStatus !== "idle") {
       return;
     }
 
@@ -785,11 +1180,12 @@ export default function Chat() {
       await peerConnection.setLocalDescription(offer);
 
       socket.emit("call-user", {
-        receiverId: activeId,
+        receiverId: String(activeId),
         offer,
+        callType: "voice",
       });
 
-      console.log("📞 Calling:", activeId);
+      console.log("📞 Voice call request sent");
     } catch (error) {
       console.error("Voice call error:", error);
 
@@ -802,7 +1198,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // ACCEPT CALL
+  // ACCEPT VOICE CALL
   // ========================================
 
   const acceptVoiceCall = async () => {
@@ -834,13 +1230,16 @@ export default function Chat() {
         new RTCSessionDescription(offer),
       );
 
+      await flushPendingIceCandidates();
+
       const answer = await peerConnection.createAnswer();
 
       await peerConnection.setLocalDescription(answer);
 
       socket.emit("call-accepted", {
-        callerId,
+        callerId: String(callerId),
         answer,
+        callType: "voice",
       });
 
       setIncomingCall(null);
@@ -853,13 +1252,13 @@ export default function Chat() {
   };
 
   // ========================================
-  // DECLINE CALL
+  // DECLINE VOICE CALL
   // ========================================
 
   const declineVoiceCall = () => {
     if (incomingCall?.callerId) {
       socket.emit("end-call", {
-        receiverId: incomingCall.callerId,
+        receiverId: String(incomingCall.callerId),
       });
     }
 
@@ -867,7 +1266,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // END CALL
+  // END VOICE CALL
   // ========================================
 
   const endVoiceCall = () => {
@@ -875,7 +1274,7 @@ export default function Chat() {
 
     if (receiverId) {
       socket.emit("end-call", {
-        receiverId,
+        receiverId: String(receiverId),
       });
     }
 
@@ -883,7 +1282,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // MUTE CALL
+  // MUTE
   // ========================================
 
   const toggleMute = () => {
@@ -913,11 +1312,15 @@ export default function Chat() {
       return;
     }
 
-    cleanupCall();
-
-    if (socket.connected) {
-      socket.disconnect();
+    if (videoCallStatus !== "idle") {
+      endVideoCall();
+    } else if (callStatus !== "idle") {
+      endVoiceCall();
     }
+
+    // if (socket.connected) {
+    //   socket.disconnect();
+    // }
 
     localStorage.removeItem("token");
     localStorage.removeItem("user");
@@ -1010,8 +1413,6 @@ export default function Chat() {
 
       const messageList = normalizeMessages(response);
 
-      console.log("Messages received:", messageList);
-
       setMessages(messageList);
 
       try {
@@ -1031,36 +1432,54 @@ export default function Chat() {
   };
 
   // ========================================
-  // SOCKET CONNECTION
+  // SOCKET - ALL CALL SIGNALING
+  // IMPORTANT:
+  // ONLY ONE incoming-call listener
+  // ONLY ONE call-answer listener
   // ========================================
 
   useEffect(() => {
-    if (!currentUserId) {
-      return;
-    }
+    const handleIncomingCall = ({ callerId, offer, callType = "voice" }) => {
+      console.log("📞 INCOMING CALL RECEIVED", {
+        callerId,
+        callType,
+      });
 
-    socket.connect();
-
-    socket.emit("register", currentUserId);
-
-    console.log("🔌 Socket registered:", currentUserId);
-
-    return () => {
-      cleanupCall();
-
-      if (socket.connected) {
-        socket.disconnect();
+      if (!callerId || !offer) {
+        console.error("Invalid incoming call payload");
+        return;
       }
-    };
-  }, [currentUserId]);
 
-  // ========================================
-  // SOCKET - INCOMING CALL
-  // ========================================
+      // ======================================
+      // VIDEO CALL
+      // ======================================
 
-  useEffect(() => {
-    const handleIncomingCall = ({ callerId, offer }) => {
-      console.log("📞 Incoming call:", callerId);
+      if (callType === "video") {
+        console.log("🎥 INCOMING VIDEO CALL");
+
+        setIncomingCall(null);
+        setCallStatus("idle");
+
+        setIncomingVideoCall({
+          callerId,
+          offer,
+        });
+
+        setVideoCallPeerId(String(callerId));
+
+        setVideoCallStatus("incoming");
+
+        return;
+      }
+
+      // ======================================
+      // VOICE CALL
+      // ======================================
+
+      console.log("📞 INCOMING VOICE CALL");
+
+      setIncomingVideoCall(null);
+      setVideoCallStatus("idle");
 
       setIncomingCall({
         callerId,
@@ -1084,19 +1503,47 @@ export default function Chat() {
   // ========================================
 
   useEffect(() => {
-    const handleCallAnswer = async ({ answer }) => {
-      console.log("✅ Call answered");
+    const handleCallAnswer = async ({ answer, callType }) => {
+      console.log("📥 CALL ANSWER RECEIVED", {
+        callType,
+      });
 
-      if (!peerConnectionRef.current) {
+      if (!answer) {
+        console.error("No answer received");
+        return;
+      }
+
+      const peerConnection = peerConnectionRef.current;
+
+      if (!peerConnection) {
+        console.error("❌ No peer connection available for answer");
         return;
       }
 
       try {
-        await peerConnectionRef.current.setRemoteDescription(
+        await peerConnection.setRemoteDescription(
           new RTCSessionDescription(answer),
         );
+
+        console.log("✅ Remote description set");
+
+        await flushPendingIceCandidates();
+
+        // IMPORTANT:
+        // If this side started a video call,
+        // it is a video call even if the server
+        // does not forward callType.
+        if (callType === "video" || videoCallStatus === "calling") {
+          console.log("🎥 VIDEO CALL ANSWER ACCEPTED");
+
+          setVideoCallStatus("connected");
+        } else {
+          console.log("📞 VOICE CALL ANSWER ACCEPTED");
+
+          setCallStatus("connected");
+        }
       } catch (error) {
-        console.error("Set remote answer error:", error);
+        console.error("❌ Set remote answer error:", error);
       }
     };
 
@@ -1105,7 +1552,50 @@ export default function Chat() {
     return () => {
       socket.off("call-answer", handleCallAnswer);
     };
-  }, []);
+  }, [videoCallStatus]);
+
+  // ========================================
+  // SOCKET CONNECTION
+  // ========================================
+
+  useEffect(() => {
+    if (!currentUserId) {
+      console.log("❌ Socket: currentUserId is missing");
+      return;
+    }
+
+    const userId = String(currentUserId);
+
+    console.log("👤 Socket user ID:", userId);
+
+    const handleConnect = () => {
+      console.log("=================================");
+      console.log("🔌 SOCKET CONNECTED");
+      console.log("Socket ID:", socket.id);
+      console.log("User ID:", userId);
+      console.log("=================================");
+
+      // IMPORTANT:
+      // This MUST match the server:
+      // socket.on("user_online", ...)
+      socket.emit("user_online", userId);
+
+      console.log("📡 USER ONLINE EVENT SENT:", userId);
+    };
+
+    socket.on("connect", handleConnect);
+
+    // If socket is already connected
+    if (socket.connected) {
+      handleConnect();
+    } else {
+      socket.connect();
+    }
+
+    return () => {
+      socket.off("connect", handleConnect);
+    };
+  }, [currentUserId]);
 
   // ========================================
   // SOCKET - ICE CANDIDATE
@@ -1113,14 +1603,35 @@ export default function Chat() {
 
   useEffect(() => {
     const handleIceCandidate = async ({ candidate }) => {
-      if (!peerConnectionRef.current) {
+      if (!candidate) {
+        return;
+      }
+
+      console.log("🧊 ICE candidate received");
+
+      const peerConnection = peerConnectionRef.current;
+
+      if (!peerConnection) {
+        console.warn("No peer connection. Saving ICE candidate.");
+
+        pendingIceCandidatesRef.current.push(candidate);
+
+        return;
+      }
+
+      // ICE can arrive before remote description.
+      if (!peerConnection.remoteDescription) {
+        console.log("🧊 Saving ICE candidate until remote description exists");
+
+        pendingIceCandidatesRef.current.push(candidate);
+
         return;
       }
 
       try {
-        await peerConnectionRef.current.addIceCandidate(
-          new RTCIceCandidate(candidate),
-        );
+        await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+
+        console.log("✅ ICE candidate added");
       } catch (error) {
         console.error("ICE candidate error:", error);
       }
@@ -1139,11 +1650,17 @@ export default function Chat() {
 
   useEffect(() => {
     const handleCallFailed = ({ message }) => {
-      console.error("Call failed:", message);
+      console.error("❌ Call failed:", message);
 
       setError(message || "User is offline.");
 
-      cleanupCall();
+      if (videoCallStatus !== "idle") {
+        cleanupVideoCall();
+      }
+
+      if (callStatus !== "idle") {
+        cleanupCall();
+      }
     };
 
     socket.on("call-failed", handleCallFailed);
@@ -1151,7 +1668,7 @@ export default function Chat() {
     return () => {
       socket.off("call-failed", handleCallFailed);
     };
-  }, []);
+  }, [videoCallStatus, callStatus]);
 
   // ========================================
   // SOCKET - CALL ENDED
@@ -1161,7 +1678,13 @@ export default function Chat() {
     const handleCallEnded = () => {
       console.log("📴 Call ended by other user");
 
-      cleanupCall();
+      if (videoCallStatus !== "idle") {
+        cleanupVideoCall();
+      }
+
+      if (callStatus !== "idle") {
+        cleanupCall();
+      }
     };
 
     socket.on("call-ended", handleCallEnded);
@@ -1169,7 +1692,7 @@ export default function Chat() {
     return () => {
       socket.off("call-ended", handleCallEnded);
     };
-  }, []);
+  }, [videoCallStatus, callStatus]);
 
   // ========================================
   // INITIAL CONVERSATIONS
@@ -1180,7 +1703,7 @@ export default function Chat() {
   }, []);
 
   // ========================================
-  // LOAD WHEN ACTIVE USER CHANGES
+  // LOAD ACTIVE MESSAGES
   // ========================================
 
   useEffect(() => {
@@ -1275,6 +1798,7 @@ export default function Chat() {
       setActiveId(userId);
 
       setShowUserSearch(false);
+
       setSidebarOpen(false);
     } catch (error) {
       console.error("Create conversation error:", error);
@@ -1442,7 +1966,6 @@ export default function Chat() {
         }}
         onNewChat={() => {
           setShowUserSearch(true);
-
           setSidebarOpen(false);
         }}
         onLogout={handleLogout}
@@ -1521,27 +2044,57 @@ export default function Chat() {
             </div>
           </div>
 
-          {/* CALL + LOGOUT */}
+          {/* CALL ACTIONS */}
 
           <div className="chat-header-actions">
             {activeContact && (
-              <button
-                type="button"
-                className="voice-call-btn"
-                onClick={startVoiceCall}
-                disabled={callStatus !== "idle"}
-                title="Voice call"
-                aria-label="Voice call"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  className="voice-call-icon"
-                  aria-hidden="true"
+              <>
+                {/* VOICE CALL */}
+
+                <button
+                  type="button"
+                  className="voice-call-btn"
+                  onClick={startVoiceCall}
+                  disabled={callStatus !== "idle" || videoCallStatus !== "idle"}
+                  title="Voice call"
+                  aria-label="Voice call"
                 >
-                  <path d="M6.62 10.79a15.46 15.46 0 0 0 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1C10.61 21 3 13.39 3 4c0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" />
-                </svg>
-              </button>
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    className="voice-call-icon"
+                    aria-hidden="true"
+                  >
+                    <path d="M6.62 10.79a15.46 15.46 0 0 0 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1C10.61 21 3 13.39 3 4c0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" />
+                  </svg>
+                </button>
+
+                {/* VIDEO CALL */}
+
+                <button
+                  type="button"
+                  className="video-call-btn"
+                  onClick={startVideoCall}
+                  disabled={callStatus !== "idle" || videoCallStatus !== "idle"}
+                  title="Video call"
+                  aria-label="Video call"
+                >
+                  <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    viewBox="0 0 24 24"
+                    width="22"
+                    height="22"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M15 10l4.5-3A1 1 0 0 1 21 7.8v8.4a1 1 0 0 1-1.5.8L15 14" />
+                    <rect x="3" y="5" width="12" height="14" rx="2" />
+                  </svg>
+                </button>
+              </>
             )}
 
             <button type="button" className="logout-btn" onClick={handleLogout}>
@@ -1551,7 +2104,7 @@ export default function Chat() {
         </header>
 
         {/* ==================================
-            INCOMING CALL
+            INCOMING VOICE CALL
         ================================== */}
 
         {callStatus === "incoming" && incomingCall && (
@@ -1585,7 +2138,126 @@ export default function Chat() {
         )}
 
         {/* ==================================
-            ACTIVE CALL
+            INCOMING VIDEO CALL
+        ================================== */}
+
+        {videoCallStatus === "incoming" && incomingVideoCall && (
+          <div className="incoming-call-overlay">
+            <div className="incoming-call-box video-incoming-box">
+              <div className="incoming-call-icon">🎥</div>
+
+              <h2>Incoming Video Call</h2>
+
+              <p>Someone is calling you with video.</p>
+
+              <div className="call-actions">
+                <button
+                  type="button"
+                  className="decline-call-btn"
+                  onClick={declineVideoCall}
+                >
+                  ❌ Decline
+                </button>
+
+                <button
+                  type="button"
+                  className="accept-call-btn"
+                  onClick={acceptVideoCall}
+                >
+                  🎥 Accept
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================================
+            ACTIVE VIDEO CALL
+        ================================== */}
+
+        {(videoCallStatus === "calling" || videoCallStatus === "connected") && (
+          <div className="video-call-panel">
+            <div className="video-call-header">
+              <div>
+                <strong>
+                  {activeContact?.user?.name ||
+                    activeContact?.user?.username ||
+                    activeContact?.user?.email ||
+                    "Video call"}
+                </strong>
+
+                <span>
+                  {videoCallStatus === "calling" ? "Calling..." : "Connected"}
+                </span>
+              </div>
+            </div>
+
+            <div className="video-call-container">
+              {/* REMOTE VIDEO */}
+
+              <video
+                ref={remoteVideoRef}
+                className="remote-video"
+                autoPlay
+                playsInline
+              />
+
+              {/* LOCAL VIDEO */}
+
+              <video
+                ref={localVideoRef}
+                className="local-video"
+                autoPlay
+                muted
+                playsInline
+              />
+
+              {/* WAITING */}
+
+              {videoCallStatus === "calling" && (
+                <div className="video-call-waiting">
+                  <div className="video-call-spinner">⏳</div>
+
+                  <span>Calling...</span>
+                </div>
+              )}
+            </div>
+
+            {/* VIDEO CONTROLS */}
+
+            <div className="video-call-controls">
+              <button
+                type="button"
+                className={`video-control-btn ${isMuted ? "active" : ""}`}
+                onClick={toggleMute}
+                title={isMuted ? "Unmute microphone" : "Mute microphone"}
+              >
+                {isMuted ? "🔇" : "🎙️"}
+              </button>
+
+              <button
+                type="button"
+                className={`video-control-btn ${isCameraOff ? "active" : ""}`}
+                onClick={toggleCamera}
+                title={isCameraOff ? "Turn camera on" : "Turn camera off"}
+              >
+                {isCameraOff ? "📷" : "🎥"}
+              </button>
+
+              <button
+                type="button"
+                className="video-end-call-btn"
+                onClick={endVideoCall}
+                title="End video call"
+              >
+                ☎
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ==================================
+            ACTIVE VOICE CALL
         ================================== */}
 
         {(callStatus === "calling" || callStatus === "connected") && (
@@ -1627,7 +2299,9 @@ export default function Chat() {
           </div>
         )}
 
-        {/* CALL AUDIO */}
+        {/* ==================================
+            REMOTE AUDIO
+        ================================== */}
 
         <audio ref={remoteAudioRef} autoPlay playsInline />
 
@@ -1683,32 +2357,26 @@ export default function Chat() {
                   className={`message-row ${mine ? "mine" : ""}`}
                 >
                   <div className="message-bubble-wrapper">
-                    {/* =================================
-                          VOICE MESSAGE
-                      ================================= */}
-
                     {isVoice ? (
                       <div className="message-bubble voice-message-bubble">
                         <div className="voice-message-content">
-                          <span className="voice-message-microphone">
+                          <span
+                            className="voice-message-microphone"
+                            aria-label="Voice message"
+                          >
                             <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 24 24"
                               width="22"
                               height="22"
+                              viewBox="0 0 24 24"
                               fill="none"
                               stroke="currentColor"
                               strokeWidth="2"
                               strokeLinecap="round"
                               strokeLinejoin="round"
-                              aria-hidden="true"
                             >
                               <rect x="9" y="2" width="6" height="12" rx="3" />
-
                               <path d="M5 10a7 7 0 0 0 14 0" />
-
                               <path d="M12 19v3" />
-
                               <path d="M8 22h8" />
                             </svg>
                           </span>
@@ -1738,22 +2406,9 @@ export default function Chat() {
                         </div>
                       </div>
                     ) : (
-                      /* =================================
-                           TEXT MESSAGE
-                        ================================= */
-
                       <div className="message-bubble">
                         {message.messageType === "text" && (
                           <span>{message.text}</span>
-                        )}
-
-                        {message.messageType === "voice" && (
-                          <audio
-                            controls
-                            preload="metadata"
-                            src={getAudioUrl(message.audioUrl)}
-                            className="voice-message-player"
-                          />
                         )}
 
                         {message.messageType === "video" && (
@@ -1785,8 +2440,6 @@ export default function Chat() {
                         </span>
                       </div>
                     )}
-
-                    {/* DELETE */}
 
                     {mine && (
                       <button
@@ -1837,6 +2490,8 @@ export default function Chat() {
             disabled={!activeContact || sending || isRecording}
           />
 
+          {/* VIDEO FILE */}
+
           <label
             htmlFor="video-input"
             className="attachment-btn"
@@ -1858,6 +2513,8 @@ export default function Chat() {
             </svg>
           </label>
 
+          {/* DOCUMENT */}
+
           <label
             htmlFor="document-input"
             className="attachment-btn"
@@ -1878,7 +2535,6 @@ export default function Chat() {
               <polyline points="14 2 14 8 20 8" />
               <line x1="16" y1="13" x2="8" y2="13" />
               <line x1="16" y1="17" x2="8" y2="17" />
-              <line x1="10" y1="9" x2="10" y2="9" />
             </svg>
           </label>
 
@@ -1902,16 +2558,7 @@ export default function Chat() {
             type="file"
             id="document-input"
             hidden
-            accept="
-    .pdf,
-    .doc,
-    .docx,
-    .xls,
-    .xlsx,
-    .ppt,
-    .pptx,
-    .txt
-  "
+            accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"
             onChange={(event) => {
               const file = event.target.files?.[0];
 
@@ -1923,7 +2570,7 @@ export default function Chat() {
             }}
           />
 
-          {/* VOICE RECORD BUTTON */}
+          {/* VOICE MESSAGE */}
 
           <button
             type="button"
@@ -1934,7 +2581,6 @@ export default function Chat() {
             aria-label={isRecording ? "Stop recording" : "Record voice message"}
           >
             {isRecording ? (
-              // Stop recording icon
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
@@ -1946,7 +2592,6 @@ export default function Chat() {
                 <rect x="6" y="6" width="12" height="12" rx="2" />
               </svg>
             ) : (
-              // WhatsApp-style microphone icon
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
@@ -1970,7 +2615,7 @@ export default function Chat() {
             )}
           </button>
 
-          {/* SEND BUTTON */}
+          {/* SEND */}
 
           <button
             className="send-btn"

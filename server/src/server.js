@@ -40,20 +40,6 @@ app.use(express.urlencoded({ extended: true }));
 // ==========================================
 // SERVE UPLOADED FILES
 // ==========================================
-//
-// Files should be stored like:
-//
-// server/
-// └── src/
-//     ├── uploads/
-//     │   └── voice/
-//     │       └── voice-123.webm
-//     └── server.js
-//
-// They will be accessible at:
-//
-// http://localhost:8000/uploads/voice/voice-123.webm
-//
 
 app.use("/uploads", express.static(path.join(process.cwd(), "src", "uploads")));
 

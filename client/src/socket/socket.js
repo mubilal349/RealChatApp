@@ -4,5 +4,5 @@ const SOCKET_URL = "http://localhost:8000";
 
 export const socket = io(SOCKET_URL, {
   autoConnect: false,
-  withCredentials: true,
+  transports: ["websocket", "polling"],
 });
