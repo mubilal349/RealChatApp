@@ -521,6 +521,134 @@ export default function Chat() {
   };
 
   // ========================================
+  // SEND VIDO MESSAGE
+  // ========================================
+
+  const sendVideoMessage = async (file) => {
+    try {
+      if (!activeId) {
+        throw new Error("Please select a conversation first.");
+      }
+
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Authentication required.");
+      }
+
+      // Find conversation
+      const contact = contacts.find(
+        (item) => getUserId(item?.user) === String(activeId),
+      );
+
+      let conversationId = contact?.conversationId;
+
+      // Create conversation if needed
+      if (!conversationId) {
+        const conversation = await createConversation(activeId);
+
+        conversationId = conversation?._id || conversation?.id;
+      }
+
+      const formData = new FormData();
+
+      formData.append("file", file);
+      formData.append("conversationId", conversationId);
+      formData.append("receiver", activeId);
+      formData.append("messageType", "video");
+
+      const response = await fetch(
+        "http://localhost:8000/api/messages/upload-file",
+        {
+          method: "POST",
+
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: formData,
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to send video");
+      }
+
+      const newMessage = data.data;
+
+      setMessages((previousMessages) => [...previousMessages, newMessage]);
+
+      console.log("🎥 Video sent successfully");
+    } catch (error) {
+      console.error("Video message error:", error);
+
+      setError(error.message || "Failed to send video");
+    }
+  };
+
+  // ========================================
+  // SEND DOCUMENTS
+  // ========================================
+  const sendDocument = async (file) => {
+    try {
+      if (!activeId) {
+        throw new Error("Please select a conversation first.");
+      }
+
+      const token = localStorage.getItem("token");
+
+      const contact = contacts.find(
+        (item) => getUserId(item?.user) === String(activeId),
+      );
+
+      let conversationId = contact?.conversationId;
+
+      if (!conversationId) {
+        const conversation = await createConversation(activeId);
+
+        conversationId = conversation?._id || conversation?.id;
+      }
+
+      const formData = new FormData();
+
+      formData.append("file", file);
+
+      formData.append("conversationId", conversationId);
+
+      formData.append("receiver", activeId);
+
+      formData.append("messageType", "file");
+
+      const response = await fetch(
+        "http://localhost:8000/api/messages/upload-file",
+        {
+          method: "POST",
+
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: formData,
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Failed to send document");
+      }
+
+      setMessages((previousMessages) => [...previousMessages, data.data]);
+    } catch (error) {
+      console.error("Document error:", error);
+
+      setError(error.message || "Failed to send document");
+    }
+  };
+
+  // ========================================
   // VOICE CALL CLEANUP
   // ========================================
 
@@ -1459,7 +1587,7 @@ export default function Chat() {
                 className={`mute-call-btn ${isMuted ? "muted" : ""}`}
                 onClick={toggleMute}
               >
-                {isMuted ? "🔇 Unmute" : "🎤 Mute"}
+                {isMuted ? "🔇 Unmute" : "🔊 Mute"}
               </button>
 
               <button
@@ -1589,7 +1717,42 @@ export default function Chat() {
                         ================================= */
 
                       <div className="message-bubble">
-                        <span>{message.text}</span>
+                        {message.messageType === "text" && (
+                          <span>{message.text}</span>
+                        )}
+
+                        {message.messageType === "voice" && (
+                          <audio
+                            controls
+                            preload="metadata"
+                            src={getAudioUrl(message.audioUrl)}
+                            className="voice-message-player"
+                          />
+                        )}
+
+                        {message.messageType === "video" && (
+                          <video
+                            controls
+                            preload="metadata"
+                            className="chat-video"
+                            src={
+                              message.videoUrl
+                                ? getAudioUrl(message.videoUrl)
+                                : getAudioUrl(message.fileUrl)
+                            }
+                          />
+                        )}
+
+                        {message.messageType === "file" && (
+                          <a
+                            href={getAudioUrl(message.fileUrl)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="document-message"
+                          >
+                            📄 {message.fileName || "Document"}
+                          </a>
+                        )}
 
                         <span className="message-time">
                           {formatTime(message.createdAt)}
@@ -1646,6 +1809,92 @@ export default function Chat() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             disabled={!activeContact || sending || isRecording}
+          />
+
+          <label
+            htmlFor="video-input"
+            className="attachment-btn"
+            title="Send video"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M15 10l4.5-3A1 1 0 0 1 21 7.8v8.4a1 1 0 0 1-1.5.8L15 14" />
+              <rect x="3" y="5" width="12" height="14" rx="2" />
+            </svg>
+          </label>
+
+          <label
+            htmlFor="document-input"
+            className="attachment-btn"
+            title="Send document"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+              <line x1="10" y1="9" x2="10" y2="9" />
+            </svg>
+          </label>
+
+          <input
+            type="file"
+            accept="video/*"
+            id="video-input"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+
+              if (file) {
+                sendVideoMessage(file);
+              }
+
+              event.target.value = "";
+            }}
+          />
+
+          <input
+            type="file"
+            id="document-input"
+            hidden
+            accept="
+    .pdf,
+    .doc,
+    .docx,
+    .xls,
+    .xlsx,
+    .ppt,
+    .pptx,
+    .txt
+  "
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+
+              if (file) {
+                sendDocument(file);
+              }
+
+              event.target.value = "";
+            }}
           />
 
           {/* VOICE RECORD BUTTON */}

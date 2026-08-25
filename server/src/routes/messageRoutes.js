@@ -2,6 +2,9 @@ import express from "express";
 
 import authMiddleware from "../middleware/authMiddleware.js";
 import uploadAudio from "../middleware/uploadAudio.js";
+import uploadFile from "../middleware/uploadFile.js";
+
+import { uploadChatFile } from "../controllers/fileController.js";
 
 import {
   getMessages,
@@ -14,6 +17,16 @@ import {
 import { uploadVoiceMessage } from "../controllers/voiceController.js";
 
 const router = express.Router();
+
+// ==========================================
+// UPLOAD  FILE
+// ==========================================
+router.post(
+  "/upload-file",
+  authMiddleware,
+  uploadFile.single("file"),
+  uploadChatFile,
+);
 
 // ==========================================
 // UPLOAD VOICE AUDIO FILE
