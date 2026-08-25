@@ -346,3 +346,72 @@ export const markMessagesAsRead = async (req, res) => {
     });
   }
 };
+
+// ==========================================
+// VOICE MESSAGE
+// ==========================================
+
+export const sendVoiceMessage = async (req, res) => {
+  try {
+    const { conversationId, receiver, audioUrl, audioDuration } = req.body;
+
+    if (!conversationId) {
+      return res.status(400).json({
+        success: false,
+        message: "Conversation ID is required",
+      });
+    }
+
+    if (!receiver) {
+      return res.status(400).json({
+        success: false,
+        message: "Receiver is required",
+      });
+    }
+
+    if (!audioUrl) {
+      return res.status(400).json({
+        success: false,
+        message: "Audio URL is required",
+      });
+    }
+
+    const conversation = await Conversation.findById(conversationId);
+
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        message: "Conversation not found",
+      });
+    }
+
+    const message = await Message.create({
+      conversationId,
+      sender: req.user._id,
+      receiver,
+      text: "",
+      messageType: "voice",
+      audioUrl,
+      audioDuration: Number(audioDuration) || 0,
+      isRead: false,
+    });
+
+    const populatedMessage = await Message.findById(message._id)
+      .populate("sender", "name username avatar")
+      .populate("receiver", "name username avatar");
+
+    return res.status(201).json({
+      success: true,
+      message: "Voice message sent successfully",
+      data: populatedMessage,
+    });
+  } catch (error) {
+    console.error("Send voice message error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to send voice message",
+      error: error.message,
+    });
+  }
+};

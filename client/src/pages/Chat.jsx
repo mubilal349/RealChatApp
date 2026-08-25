@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import "./stylesheets/Chat.css";
+import "./styles.css";
 
 import { socket } from "../socket/socket.js";
 
@@ -15,8 +17,6 @@ import {
 
 import ChatSidebar from "../components/ChatSidebar";
 import UserSearch from "../components/UserSearch";
-
-import "./styles.css";
 
 // ==========================================
 // HELPERS
@@ -56,6 +56,30 @@ function normalizeMessages(data) {
 }
 
 // ==========================================
+// AUDIO URL HELPER
+// ==========================================
+
+const getAudioUrl = (audioUrl) => {
+  if (!audioUrl) {
+    return "";
+  }
+
+  // Already a complete URL
+  if (
+    audioUrl.startsWith("http://") ||
+    audioUrl.startsWith("https://") ||
+    audioUrl.startsWith("blob:")
+  ) {
+    return audioUrl;
+  }
+
+  // Make sure there is a leading slash
+  const normalizedUrl = audioUrl.startsWith("/") ? audioUrl : `/${audioUrl}`;
+
+  return `http://localhost:8000${normalizedUrl}`;
+};
+
+// ==========================================
 // CHAT
 // ==========================================
 
@@ -63,47 +87,49 @@ export default function Chat() {
   const navigate = useNavigate();
 
   // ========================================
-  // STATE
+  // CHAT STATE
   // ========================================
 
   const [contacts, setContacts] = useState([]);
-
   const [activeId, setActiveId] = useState(null);
-
   const [messages, setMessages] = useState([]);
 
   const [draft, setDraft] = useState("");
 
   const [loadingContacts, setLoadingContacts] = useState(true);
-
   const [loadingMessages, setLoadingMessages] = useState(false);
-
   const [sending, setSending] = useState(false);
 
   const [error, setError] = useState("");
 
   // ========================================
-  // MOBILE SIDEBAR STATE
+  // MOBILE SIDEBAR
   // ========================================
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
-
   const [showUserSearch, setShowUserSearch] = useState(false);
 
   // ========================================
-  // VOICE CALL STATE
+  // VOICE RECORDING
+  // ========================================
+
+  const [isRecording, setIsRecording] = useState(false);
+  const [mediaRecorder, setMediaRecorder] = useState(null);
+
+  // ========================================
+  // VOICE CALL
   // ========================================
 
   const [callStatus, setCallStatus] = useState("idle");
-  // idle
-  // calling
-  // incoming
-  // connected
 
   const [isMuted, setIsMuted] = useState(false);
 
   const [incomingCall, setIncomingCall] = useState(null);
   const [callPeerId, setCallPeerId] = useState(null);
+
+  // ========================================
+  // REFS
+  // ========================================
 
   const localStreamRef = useRef(null);
   const peerConnectionRef = useRef(null);
@@ -112,12 +138,396 @@ export default function Chat() {
   const listEndRef = useRef(null);
 
   // ========================================
+  // CURRENT USER
+  // ========================================
+
+  const getCurrentUser = () => {
+    try {
+      const storedUser = localStorage.getItem("user");
+
+      if (!storedUser) {
+        return null;
+      }
+
+      return JSON.parse(storedUser);
+    } catch (error) {
+      console.error("Failed to parse stored user:", error);
+      return null;
+    }
+  };
+
+  const currentUser = getCurrentUser();
+  const currentUserId = getUserId(currentUser);
+
+  // ========================================
+  // ACTIVE CONTACT
+  // ========================================
+
+  const activeContact = contacts.find((contact) => {
+    const contactUserId = getUserId(contact?.user);
+
+    return contactUserId === String(activeId);
+  });
+
+  // ========================================
+  // VOICE MESSAGE RECORDING
+  // ========================================
+
+  const startRecording = async () => {
+    if (!activeId) {
+      setError("Please select a conversation first.");
+      return;
+    }
+
+    if (isRecording) {
+      return;
+    }
+
+    try {
+      setError("");
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+      });
+
+      let mimeType = "audio/webm";
+
+      // Check browser support
+      if (!MediaRecorder.isTypeSupported("audio/webm")) {
+        if (MediaRecorder.isTypeSupported("audio/ogg")) {
+          mimeType = "audio/ogg";
+        } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
+          mimeType = "audio/mp4";
+        }
+      }
+
+      const recorder = new MediaRecorder(stream, {
+        mimeType,
+      });
+
+      const chunks = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          chunks.push(event.data);
+        }
+      };
+
+      recorder.onerror = (event) => {
+        console.error("MediaRecorder error:", event);
+
+        stream.getTracks().forEach((track) => track.stop());
+
+        setIsRecording(false);
+        setMediaRecorder(null);
+
+        setError("Voice recording failed.");
+      };
+
+      recorder.onstop = async () => {
+        try {
+          const audioBlob = new Blob(chunks, {
+            type: mimeType,
+          });
+
+          console.log("🎤 Voice recording complete");
+          console.log("🎤 Audio type:", audioBlob.type);
+          console.log("🎤 Audio size:", audioBlob.size);
+
+          stream.getTracks().forEach((track) => track.stop());
+
+          if (audioBlob.size === 0) {
+            throw new Error("Voice recording is empty.");
+          }
+
+          await sendVoiceMessage(audioBlob);
+        } catch (error) {
+          console.error("Voice recording stop error:", error);
+
+          setError(error.message || "Failed to process voice recording.");
+        }
+      };
+
+      recorder.start();
+
+      setMediaRecorder(recorder);
+      setIsRecording(true);
+
+      console.log("🎤 Recording started");
+    } catch (error) {
+      console.error("Microphone permission error:", error);
+
+      setError(
+        "Unable to access your microphone. Please allow microphone permission.",
+      );
+    }
+  };
+
+  // ========================================
+  // STOP RECORDING
+  // ========================================
+
+  const stopRecording = () => {
+    if (!mediaRecorder) {
+      return;
+    }
+
+    if (mediaRecorder.state !== "inactive") {
+      mediaRecorder.stop();
+    }
+
+    setIsRecording(false);
+    setMediaRecorder(null);
+
+    console.log("⏹ Recording stopped");
+  };
+
+  // ========================================
+  // SEND VOICE MESSAGE
+  // ========================================
+
+  const sendVoiceMessage = async (audioBlob) => {
+    try {
+      if (!activeId) {
+        throw new Error("Please select a conversation first.");
+      }
+
+      const token = localStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Authentication required. Please login again.");
+      }
+
+      console.log("================================");
+      console.log("🎤 SENDING VOICE MESSAGE");
+      console.log("Receiver:", activeId);
+      console.log("Audio type:", audioBlob.type);
+      console.log("Audio size:", audioBlob.size);
+      console.log("================================");
+
+      // ======================================
+      // FIND CONVERSATION
+      // ======================================
+
+      const contact = contacts.find(
+        (item) => getUserId(item?.user) === String(activeId),
+      );
+
+      let conversationId = contact?.conversationId;
+
+      // Create conversation if necessary
+      if (!conversationId) {
+        console.log("No conversation ID. Creating conversation...");
+
+        const conversation = await createConversation(activeId);
+
+        conversationId = conversation?._id || conversation?.id;
+
+        if (!conversationId) {
+          throw new Error("Conversation ID was not returned by server.");
+        }
+
+        setContacts((previousContacts) =>
+          previousContacts.map((item) => {
+            if (getUserId(item?.user) === String(activeId)) {
+              return {
+                ...item,
+                conversationId,
+              };
+            }
+
+            return item;
+          }),
+        );
+      }
+
+      console.log("💬 Conversation ID:", conversationId);
+
+      // ======================================
+      // UPLOAD AUDIO FILE
+      // ======================================
+
+      const formData = new FormData();
+
+      let extension = "webm";
+
+      if (audioBlob.type.includes("ogg")) {
+        extension = "ogg";
+      }
+
+      if (audioBlob.type.includes("mp4")) {
+        extension = "mp4";
+      }
+
+      formData.append("audio", audioBlob, `voice-${Date.now()}.${extension}`);
+
+      console.log("📤 Uploading voice file...");
+
+      const uploadResponse = await fetch(
+        "http://localhost:8000/api/messages/upload-audio",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+          body: formData,
+        },
+      );
+
+      const uploadText = await uploadResponse.text();
+
+      console.log("📡 Upload status:", uploadResponse.status);
+
+      console.log("📡 Upload response:", uploadText);
+
+      let uploadData;
+
+      try {
+        uploadData = JSON.parse(uploadText);
+      } catch {
+        throw new Error(`Invalid upload response: ${uploadText}`);
+      }
+
+      if (!uploadResponse.ok) {
+        throw new Error(uploadData.message || "Audio upload failed.");
+      }
+
+      const audioUrl =
+        uploadData.audioUrl ||
+        uploadData.data?.audioUrl ||
+        uploadData.url ||
+        uploadData.data?.url;
+
+      if (!audioUrl) {
+        throw new Error("Server did not return audioUrl.");
+      }
+
+      console.log("✅ Audio uploaded:", audioUrl);
+
+      // ======================================
+      // CREATE VOICE MESSAGE IN DATABASE
+      // ======================================
+
+      console.log("📨 Creating voice message in MongoDB...");
+
+      const voiceResponse = await fetch(
+        "http://localhost:8000/api/messages/voice",
+        {
+          method: "POST",
+
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+
+          body: JSON.stringify({
+            conversationId,
+            receiver: activeId,
+
+            // IMPORTANT
+            // Your Message model previously required text.
+            // We send an empty value for voice messages.
+            text: "",
+
+            messageType: "voice",
+
+            audioUrl,
+
+            audioDuration: 0,
+          }),
+        },
+      );
+
+      const voiceText = await voiceResponse.text();
+
+      console.log("📡 Voice status:", voiceResponse.status);
+
+      console.log("📡 Voice response:", voiceText);
+
+      let voiceData;
+
+      try {
+        voiceData = JSON.parse(voiceText);
+      } catch {
+        throw new Error(`Invalid voice response: ${voiceText}`);
+      }
+
+      if (!voiceResponse.ok) {
+        throw new Error(voiceData.message || "Failed to create voice message.");
+      }
+
+      console.log("✅ Voice message created:", voiceData);
+
+      // ======================================
+      // GET CREATED MESSAGE
+      // ======================================
+
+      const newMessage = voiceData.data || voiceData.message || voiceData;
+
+      if (!newMessage || typeof newMessage !== "object") {
+        throw new Error("Invalid voice message returned from server.");
+      }
+
+      // ======================================
+      // ADD TO SENDER UI
+      // ======================================
+
+      setMessages((previousMessages) => [...previousMessages, newMessage]);
+
+      // ======================================
+      // UPDATE SIDEBAR
+      // ======================================
+
+      setContacts((previousContacts) =>
+        previousContacts.map((item) => {
+          if (getUserId(item?.user) === String(activeId)) {
+            return {
+              ...item,
+
+              conversationId,
+
+              lastMessage: "🎤 Voice message",
+
+              lastMessageAt: newMessage?.createdAt || new Date().toISOString(),
+
+              unreadCount: 0,
+            };
+          }
+
+          return item;
+        }),
+      );
+
+      console.log("🎉 VOICE MESSAGE SENT SUCCESSFULLY");
+
+      // ======================================
+      // REFRESH SIDEBAR
+      // ======================================
+
+      try {
+        const refreshed = await getConversations();
+
+        if (Array.isArray(refreshed)) {
+          setContacts(refreshed);
+        }
+      } catch (refreshError) {
+        console.error("Conversation refresh error:", refreshError);
+      }
+    } catch (error) {
+      console.error("❌ VOICE MESSAGE ERROR:", error);
+
+      setError(error.message || "Failed to send voice message.");
+    }
+  };
+
+  // ========================================
   // VOICE CALL CLEANUP
   // ========================================
 
   const cleanupCall = () => {
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((track) => track.stop());
+
       localStreamRef.current = null;
     }
 
@@ -125,7 +535,9 @@ export default function Chat() {
       peerConnectionRef.current.ontrack = null;
       peerConnectionRef.current.onicecandidate = null;
       peerConnectionRef.current.onconnectionstatechange = null;
+
       peerConnectionRef.current.close();
+
       peerConnectionRef.current = null;
     }
 
@@ -153,7 +565,9 @@ export default function Chat() {
     });
 
     peerConnection.onicecandidate = (event) => {
-      if (!event.candidate) return;
+      if (!event.candidate) {
+        return;
+      }
 
       socket.emit("ice-candidate", {
         receiverId,
@@ -162,10 +576,14 @@ export default function Chat() {
     };
 
     peerConnection.ontrack = (event) => {
-      console.log("Remote audio received");
+      console.log("🔊 Remote call audio received");
 
       if (remoteAudioRef.current) {
         remoteAudioRef.current.srcObject = event.streams[0];
+
+        remoteAudioRef.current.play().catch((error) => {
+          console.warn("Remote audio autoplay blocked:", error);
+        });
       }
     };
 
@@ -188,15 +606,20 @@ export default function Chat() {
     return peerConnection;
   };
 
-  // vioce call start function
+  // ========================================
+  // START VOICE CALL
+  // ========================================
+
   const startVoiceCall = async () => {
     if (!activeId) {
       setError("Please select a contact first.");
+
       return;
     }
 
     try {
       setError("");
+
       setCallPeerId(String(activeId));
       setCallStatus("calling");
 
@@ -228,7 +651,7 @@ export default function Chat() {
     } catch (error) {
       console.error("Voice call error:", error);
 
-      setCallStatus("idle");
+      cleanupCall();
 
       setError(
         "Unable to access your microphone. Please allow microphone permission.",
@@ -236,12 +659,18 @@ export default function Chat() {
     }
   };
 
-  // Accept call function
+  // ========================================
+  // ACCEPT CALL
+  // ========================================
+
   const acceptVoiceCall = async () => {
-    if (!incomingCall) return;
+    if (!incomingCall) {
+      return;
+    }
 
     try {
       const { callerId, offer } = incomingCall;
+
       setCallPeerId(String(callerId));
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -277,13 +706,12 @@ export default function Chat() {
     } catch (error) {
       console.error("Accept call error:", error);
 
-      setCallStatus("idle");
-      setIncomingCall(null);
+      cleanupCall();
     }
   };
 
   // ========================================
-  // DECLINE INCOMING CALL
+  // DECLINE CALL
   // ========================================
 
   const declineVoiceCall = () => {
@@ -297,7 +725,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // END VOICE CALL
+  // END CALL
   // ========================================
 
   const endVoiceCall = () => {
@@ -313,17 +741,22 @@ export default function Chat() {
   };
 
   // ========================================
-  // MUTE / UNMUTE
+  // MUTE CALL
   // ========================================
 
   const toggleMute = () => {
-    if (!localStreamRef.current) return;
+    if (!localStreamRef.current) {
+      return;
+    }
 
     const audioTrack = localStreamRef.current.getAudioTracks()[0];
 
-    if (!audioTrack) return;
+    if (!audioTrack) {
+      return;
+    }
 
     audioTrack.enabled = !audioTrack.enabled;
+
     setIsMuted(!audioTrack.enabled);
   };
 
@@ -336,6 +769,12 @@ export default function Chat() {
 
     if (!confirmed) {
       return;
+    }
+
+    cleanupCall();
+
+    if (socket.connected) {
+      socket.disconnect();
     }
 
     localStorage.removeItem("token");
@@ -367,18 +806,13 @@ export default function Chat() {
     try {
       setError("");
 
-      console.log("Deleting message:", messageId);
-
       await deleteMessage(messageId);
 
-      // Remove message immediately from UI
       setMessages((previousMessages) =>
         previousMessages.filter(
           (message) => String(message._id) !== String(messageId),
         ),
       );
-
-      console.log("Message deleted successfully");
     } catch (error) {
       console.error("Delete message error:", error);
 
@@ -387,67 +821,20 @@ export default function Chat() {
   };
 
   // ========================================
-  // CURRENT USER
-  // ========================================
-
-  const getCurrentUser = () => {
-    try {
-      const storedUser = localStorage.getItem("user");
-
-      if (!storedUser) {
-        return null;
-      }
-
-      return JSON.parse(storedUser);
-    } catch (error) {
-      console.error("Failed to parse stored user:", error);
-
-      return null;
-    }
-  };
-
-  const currentUser = getCurrentUser();
-
-  const currentUserId = getUserId(currentUser);
-
-  // ========================================
   // LOAD CONVERSATIONS
   // ========================================
-
-  useEffect(() => {
-    loadConversations();
-  }, []);
-
-  useEffect(() => {
-    if (!currentUserId) return;
-
-    socket.connect();
-
-    socket.emit("register", currentUserId);
-
-    console.log("Socket registered:", currentUserId);
-
-    return () => {
-      cleanupCall();
-      socket.disconnect();
-    };
-  }, [currentUserId]);
 
   const loadConversations = async (selectFirst = false) => {
     try {
       setLoadingContacts(true);
-
       setError("");
 
       const data = await getConversations();
-
-      console.log("Conversations received:", data);
 
       const conversationList = Array.isArray(data) ? data : [];
 
       setContacts(conversationList);
 
-      // Automatically select first conversation
       if (selectFirst && conversationList.length > 0) {
         const firstUser = conversationList[0]?.user;
 
@@ -468,7 +855,67 @@ export default function Chat() {
     }
   };
 
-  // recive incomming call useeffect
+  // ========================================
+  // LOAD MESSAGES
+  // ========================================
+
+  const loadMessages = async (userId) => {
+    try {
+      setLoadingMessages(true);
+      setError("");
+
+      const response = await getMessages(userId);
+
+      const messageList = normalizeMessages(response);
+
+      console.log("Messages received:", messageList);
+
+      setMessages(messageList);
+
+      try {
+        await markMessagesAsRead(userId);
+      } catch (readError) {
+        console.error("Mark messages read error:", readError);
+      }
+    } catch (error) {
+      console.error("Message loading error:", error);
+
+      setMessages([]);
+
+      setError(error.message || "Failed to load messages");
+    } finally {
+      setLoadingMessages(false);
+    }
+  };
+
+  // ========================================
+  // SOCKET CONNECTION
+  // ========================================
+
+  useEffect(() => {
+    if (!currentUserId) {
+      return;
+    }
+
+    socket.connect();
+
+    socket.emit("register", currentUserId);
+
+    console.log("🔌 Socket registered:", currentUserId);
+
+    return () => {
+      cleanupCall();
+
+      if (socket.connected) {
+        socket.disconnect();
+      }
+    };
+  }, [currentUserId]);
+
+  // ========================================
+  // SOCKET - INCOMING CALL
+  // ========================================
+
   useEffect(() => {
     const handleIncomingCall = ({ callerId, offer }) => {
       console.log("📞 Incoming call:", callerId);
@@ -479,6 +926,7 @@ export default function Chat() {
       });
 
       setCallPeerId(String(callerId));
+
       setCallStatus("incoming");
     };
 
@@ -489,16 +937,25 @@ export default function Chat() {
     };
   }, []);
 
-  // Recive the answer useefftct
+  // ========================================
+  // SOCKET - CALL ANSWER
+  // ========================================
+
   useEffect(() => {
     const handleCallAnswer = async ({ answer }) => {
       console.log("✅ Call answered");
 
-      if (!peerConnectionRef.current) return;
+      if (!peerConnectionRef.current) {
+        return;
+      }
 
-      await peerConnectionRef.current.setRemoteDescription(
-        new RTCSessionDescription(answer),
-      );
+      try {
+        await peerConnectionRef.current.setRemoteDescription(
+          new RTCSessionDescription(answer),
+        );
+      } catch (error) {
+        console.error("Set remote answer error:", error);
+      }
     };
 
     socket.on("call-answer", handleCallAnswer);
@@ -508,10 +965,15 @@ export default function Chat() {
     };
   }, []);
 
-  // ICE candidates
+  // ========================================
+  // SOCKET - ICE CANDIDATE
+  // ========================================
+
   useEffect(() => {
     const handleIceCandidate = async ({ candidate }) => {
-      if (!peerConnectionRef.current) return;
+      if (!peerConnectionRef.current) {
+        return;
+      }
 
       try {
         await peerConnectionRef.current.addIceCandidate(
@@ -530,13 +992,15 @@ export default function Chat() {
   }, []);
 
   // ========================================
-  // CALL FAILED
+  // SOCKET - CALL FAILED
   // ========================================
 
   useEffect(() => {
     const handleCallFailed = ({ message }) => {
       console.error("Call failed:", message);
+
       setError(message || "User is offline.");
+
       cleanupCall();
     };
 
@@ -548,12 +1012,13 @@ export default function Chat() {
   }, []);
 
   // ========================================
-  // CALL ENDED BY OTHER USER
+  // SOCKET - CALL ENDED
   // ========================================
 
   useEffect(() => {
     const handleCallEnded = () => {
-      console.log("📴 Call ended by the other user");
+      console.log("📴 Call ended by other user");
+
       cleanupCall();
     };
 
@@ -564,31 +1029,16 @@ export default function Chat() {
     };
   }, []);
 
-  // Cleanup when Chat is unmounted.
-  useEffect(() => {
-    return () => {
-      if (localStreamRef.current) {
-        localStreamRef.current.getTracks().forEach((track) => track.stop());
-      }
+  // ========================================
+  // INITIAL CONVERSATIONS
+  // ========================================
 
-      if (peerConnectionRef.current) {
-        peerConnectionRef.current.close();
-      }
-    };
+  useEffect(() => {
+    loadConversations();
   }, []);
 
   // ========================================
-  // ACTIVE CONTACT
-  // ========================================
-
-  const activeContact = contacts.find((contact) => {
-    const contactUserId = getUserId(contact?.user);
-
-    return contactUserId === String(activeId);
-  });
-
-  // ========================================
-  // LOAD MESSAGES
+  // LOAD WHEN ACTIVE USER CHANGES
   // ========================================
 
   useEffect(() => {
@@ -599,37 +1049,6 @@ export default function Chat() {
 
     loadMessages(activeId);
   }, [activeId]);
-
-  const loadMessages = async (userId) => {
-    try {
-      setLoadingMessages(true);
-
-      setError("");
-
-      const response = await getMessages(userId);
-
-      console.log("Messages received:", response);
-
-      const messageList = normalizeMessages(response);
-
-      setMessages(messageList);
-
-      // Mark messages as read
-      try {
-        await markMessagesAsRead(userId);
-      } catch (readError) {
-        console.error("Mark messages read error:", readError);
-      }
-    } catch (error) {
-      console.error("Message loading error:", error);
-
-      setMessages([]);
-
-      setError(error.message || "Failed to load messages");
-    } finally {
-      setLoadingMessages(false);
-    }
-  };
 
   // ========================================
   // AUTO SCROLL
@@ -655,17 +1074,13 @@ export default function Chat() {
 
     setActiveId(String(userId));
 
-    // IMPORTANT:
-    // Close mobile sidebar after selecting chat
     setSidebarOpen(false);
-
     setError("");
-
     setMessages([]);
   };
 
   // ========================================
-  // CREATE / OPEN CONVERSATION
+  // OPEN CONVERSATION
   // ========================================
 
   const openConversationWithUser = async (user) => {
@@ -678,12 +1093,7 @@ export default function Chat() {
         throw new Error("Selected user ID is missing");
       }
 
-      // Create OR find existing conversation
-      console.log("Creating/finding conversation with:", userId);
-
       const conversation = await createConversation(userId);
-
-      console.log("Conversation:", conversation);
 
       const conversationId = conversation?._id || conversation?.id;
 
@@ -691,28 +1101,19 @@ export default function Chat() {
         throw new Error("Conversation ID was not returned by server");
       }
 
-      // Build sidebar contact
       const newContact = {
         conversationId,
-
         user,
-
         lastMessage: conversation?.lastMessage || "",
-
         lastMessageAt: conversation?.lastMessageAt || null,
-
         unreadCount: conversation?.unreadCount || 0,
       };
 
-      // Add to contacts if not already there
       setContacts((previousContacts) => {
-        const existingIndex = previousContacts.findIndex((contact) => {
-          const existingUserId = getUserId(contact?.user);
+        const existingIndex = previousContacts.findIndex(
+          (contact) => getUserId(contact?.user) === userId,
+        );
 
-          return existingUserId === userId;
-        });
-
-        // Existing contact
         if (existingIndex !== -1) {
           return previousContacts.map((contact, index) => {
             if (index !== existingIndex) {
@@ -721,34 +1122,18 @@ export default function Chat() {
 
             return {
               ...contact,
-
-              conversationId,
-
-              user,
-
-              lastMessage: contact.lastMessage || "",
-
-              lastMessageAt: contact.lastMessageAt || null,
-
-              unreadCount: contact.unreadCount || 0,
+              ...newContact,
             };
           });
         }
 
-        // New contact
         return [newContact, ...previousContacts];
       });
 
-      // Open chat
       setActiveId(userId);
 
-      // Close search
       setShowUserSearch(false);
-
-      // Close mobile sidebar
       setSidebarOpen(false);
-
-      console.log("Conversation opened:", conversationId);
     } catch (error) {
       console.error("Create conversation error:", error);
 
@@ -757,7 +1142,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // SEND MESSAGE
+  // SEND TEXT MESSAGE
   // ========================================
 
   const handleSend = async (event) => {
@@ -781,20 +1166,15 @@ export default function Chat() {
 
     try {
       setSending(true);
-
       setError("");
 
-      // Find active contact
       const contact = contacts.find(
         (item) => getUserId(item?.user) === String(activeId),
       );
 
-      // Make sure conversation exists
       let conversationId = contact?.conversationId;
 
       if (!conversationId) {
-        console.log("No conversation ID. Creating conversation...");
-
         const conversation = await createConversation(activeId);
 
         conversationId = conversation?._id || conversation?.id;
@@ -802,61 +1182,33 @@ export default function Chat() {
         if (!conversationId) {
           throw new Error("Conversation ID is missing");
         }
-
-        // Update contact
-        setContacts((previousContacts) =>
-          previousContacts.map((item) => {
-            if (getUserId(item?.user) === String(activeId)) {
-              return {
-                ...item,
-                conversationId,
-              };
-            }
-
-            return item;
-          }),
-        );
       }
 
-      // SEND
       const response = await sendMessage({
         conversationId,
-
         receiver: activeId,
-
         text,
-
         messageType: "text",
       });
 
-      console.log("Send message response:", response);
-
-      // Extract message
       const newMessage = response?.data || response?.message || response;
 
       if (!newMessage || typeof newMessage !== "object") {
         throw new Error("Invalid message returned from server");
       }
 
-      // Add message to UI
       setMessages((previousMessages) => [...previousMessages, newMessage]);
 
-      // Clear input
       setDraft("");
 
-      // Update sidebar
       setContacts((previousContacts) =>
         previousContacts.map((item) => {
           if (getUserId(item?.user) === String(activeId)) {
             return {
               ...item,
-
               conversationId,
-
               lastMessage: text,
-
               lastMessageAt: newMessage?.createdAt || new Date().toISOString(),
-
               unreadCount: 0,
             };
           }
@@ -865,11 +1217,14 @@ export default function Chat() {
         }),
       );
 
-      // Reload conversations from MongoDB
-      const refreshed = await getConversations();
+      try {
+        const refreshed = await getConversations();
 
-      if (Array.isArray(refreshed)) {
-        setContacts(refreshed);
+        if (Array.isArray(refreshed)) {
+          setContacts(refreshed);
+        }
+      } catch (refreshError) {
+        console.error("Refresh conversations error:", refreshError);
       }
     } catch (error) {
       console.error("Send message error:", error);
@@ -913,23 +1268,19 @@ export default function Chat() {
   };
 
   // ========================================
-  // OPEN SIDEBAR
+  // SIDEBAR
   // ========================================
 
   const handleOpenSidebar = () => {
     setSidebarOpen(true);
   };
 
-  // ========================================
-  // CLOSE SIDEBAR
-  // ========================================
-
   const handleCloseSidebar = () => {
     setSidebarOpen(false);
   };
 
   // ========================================
-  // UI
+  // RENDER
   // ========================================
 
   return (
@@ -950,7 +1301,6 @@ export default function Chat() {
         onNewChat={() => {
           setShowUserSearch(true);
 
-          // Close sidebar on mobile
           setSidebarOpen(false);
         }}
         onLogout={handleLogout}
@@ -980,8 +1330,6 @@ export default function Chat() {
 
         <header className="chat-header">
           <div className="chat-header-info">
-            {/* MOBILE HAMBURGER */}
-
             <button
               type="button"
               className="menu-btn"
@@ -991,8 +1339,6 @@ export default function Chat() {
             >
               ☰
             </button>
-
-            {/* ACTIVE USER AVATAR */}
 
             {activeContact && (
               <div className="avatar">
@@ -1005,8 +1351,6 @@ export default function Chat() {
               </div>
             )}
 
-            {/* USER INFO */}
-
             <div>
               <div className="chat-header-name">
                 {activeContact
@@ -1018,7 +1362,7 @@ export default function Chat() {
               </div>
 
               {activeContact && (
-                <div className="chat-header-status">Receiving clearly</div>
+                <div className="chat-header-status">Online</div>
               )}
             </div>
           </div>
@@ -1053,21 +1397,17 @@ export default function Chat() {
         </header>
 
         {/* ==================================
-            VOICE CALL UI
+            INCOMING CALL
         ================================== */}
 
         {callStatus === "incoming" && incomingCall && (
           <div className="incoming-call-overlay">
             <div className="incoming-call-box">
               <div className="incoming-call-icon">📞</div>
+
               <h2>Incoming Voice Call</h2>
-              <p>
-                {activeContact?.user?.name ||
-                  activeContact?.user?.username ||
-                  activeContact?.user?.email ||
-                  "Someone"}{" "}
-                is calling you.
-              </p>
+
+              <p>Someone is calling you.</p>
 
               <div className="call-actions">
                 <button
@@ -1090,10 +1430,15 @@ export default function Chat() {
           </div>
         )}
 
+        {/* ==================================
+            ACTIVE CALL
+        ================================== */}
+
         {(callStatus === "calling" || callStatus === "connected") && (
           <div className="voice-call-panel">
             <div className="voice-call-info">
               <span className="voice-call-icon">📞</span>
+
               <div>
                 <strong>
                   {activeContact?.user?.name ||
@@ -1101,6 +1446,7 @@ export default function Chat() {
                     activeContact?.user?.email ||
                     "Voice call"}
                 </strong>
+
                 <span>
                   {callStatus === "calling" ? "Calling..." : "Connected"}
                 </span>
@@ -1112,7 +1458,6 @@ export default function Chat() {
                 type="button"
                 className={`mute-call-btn ${isMuted ? "muted" : ""}`}
                 onClick={toggleMute}
-                title={isMuted ? "Unmute microphone" : "Mute microphone"}
               >
                 {isMuted ? "🔇 Unmute" : "🎤 Mute"}
               </button>
@@ -1121,7 +1466,6 @@ export default function Chat() {
                 type="button"
                 className="end-call-btn"
                 onClick={endVoiceCall}
-                title="End call"
               >
                 🔴 End
               </button>
@@ -1129,7 +1473,8 @@ export default function Chat() {
           </div>
         )}
 
-        {/* Remote WebRTC audio. */}
+        {/* CALL AUDIO */}
+
         <audio ref={remoteAudioRef} autoPlay playsInline />
 
         {/* ==================================
@@ -1151,7 +1496,7 @@ export default function Chat() {
         )}
 
         {/* ==================================
-            MESSAGES
+            MESSAGE LIST
         ================================== */}
 
         <div className="message-list">
@@ -1173,21 +1518,86 @@ export default function Chat() {
             messages.map((message) => {
               const mine = isMyMessage(message);
 
+              const isVoice =
+                message?.messageType === "voice" || Boolean(message?.audioUrl);
+
+              const audioUrl = getAudioUrl(message?.audioUrl);
+
               return (
                 <div
-                  key={message._id}
+                  key={message._id || `${message.createdAt}-${Math.random()}`}
                   className={`message-row ${mine ? "mine" : ""}`}
                 >
                   <div className="message-bubble-wrapper">
-                    <div className="message-bubble">
-                      <span>{message.text}</span>
+                    {/* =================================
+                          VOICE MESSAGE
+                      ================================= */}
 
-                      <span className="message-time">
-                        {formatTime(message.createdAt)}
-                      </span>
-                    </div>
+                    {isVoice ? (
+                      <div className="message-bubble voice-message-bubble">
+                        <div className="voice-message-content">
+                          <span className="voice-message-microphone">
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              viewBox="0 0 24 24"
+                              width="22"
+                              height="22"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden="true"
+                            >
+                              <rect x="9" y="2" width="6" height="12" rx="3" />
 
-                    {/* DELETE MY MESSAGE */}
+                              <path d="M5 10a7 7 0 0 0 14 0" />
+
+                              <path d="M12 19v3" />
+
+                              <path d="M8 22h8" />
+                            </svg>
+                          </span>
+
+                          <div className="voice-message-player">
+                            {audioUrl ? (
+                              <audio
+                                controls
+                                preload="metadata"
+                                src={audioUrl}
+                                className="voice-audio-player"
+                              >
+                                Your browser does not support audio playback.
+                              </audio>
+                            ) : (
+                              <span>Audio unavailable</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="voice-message-footer">
+                          <span className="voice-label">Voice message</span>
+
+                          <span className="message-time">
+                            {formatTime(message.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      /* =================================
+                           TEXT MESSAGE
+                        ================================= */
+
+                      <div className="message-bubble">
+                        <span>{message.text}</span>
+
+                        <span className="message-time">
+                          {formatTime(message.createdAt)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* DELETE */}
 
                     {mine && (
                       <button
@@ -1235,13 +1645,62 @@ export default function Chat() {
             placeholder="Message..."
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            disabled={!activeContact || sending}
+            disabled={!activeContact || sending || isRecording}
           />
+
+          {/* VOICE RECORD BUTTON */}
+
+          <button
+            type="button"
+            className={`voice-message-btn ${isRecording ? "recording" : ""}`}
+            onClick={isRecording ? stopRecording : startRecording}
+            disabled={!activeContact || sending}
+            title={isRecording ? "Stop recording" : "Record voice message"}
+            aria-label={isRecording ? "Stop recording" : "Record voice message"}
+          >
+            {isRecording ? (
+              // Stop recording icon
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="currentColor"
+                aria-hidden="true"
+              >
+                <rect x="6" y="6" width="12" height="12" rx="2" />
+              </svg>
+            ) : (
+              // WhatsApp-style microphone icon
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+
+                <path d="M5 10a7 7 0 0 0 14 0" />
+
+                <path d="M12 19v3" />
+
+                <path d="M8 22h8" />
+              </svg>
+            )}
+          </button>
+
+          {/* SEND BUTTON */}
 
           <button
             className="send-btn"
             type="submit"
-            disabled={!draft.trim() || !activeContact || sending}
+            disabled={!draft.trim() || !activeContact || sending || isRecording}
           >
             {sending ? "..." : "➤"}
           </button>

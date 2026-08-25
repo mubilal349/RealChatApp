@@ -22,14 +22,57 @@ const messageSchema = new mongoose.Schema(
 
     text: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
     },
 
     messageType: {
       type: String,
-      enum: ["text"],
+      enum: ["text", "voice", "video", "image", "file"],
       default: "text",
+    },
+
+    // Voice
+    audioUrl: {
+      type: String,
+      default: null,
+    },
+
+    audioDuration: {
+      type: Number,
+      default: 0,
+    },
+
+    // Video
+    videoUrl: {
+      type: String,
+      default: null,
+    },
+
+    videoDuration: {
+      type: Number,
+      default: 0,
+    },
+
+    // Files / Documents
+    fileUrl: {
+      type: String,
+      default: null,
+    },
+
+    fileName: {
+      type: String,
+      default: null,
+    },
+
+    fileType: {
+      type: String,
+      default: null,
+    },
+
+    fileSize: {
+      type: Number,
+      default: 0,
     },
 
     seen: {

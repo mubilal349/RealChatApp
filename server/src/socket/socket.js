@@ -1,8 +1,28 @@
-import { io } from "socket.io-client";
+const onlineUsers = new Map();
 
-const SOCKET_URL = "http://localhost:8000";
+export const initializeSocket = (io) => {
+  io.on("connection", (socket) => {
+    console.log("Socket connected:", socket.id);
 
-export const socket = io(SOCKET_URL, {
-  autoConnect: false,
-  withCredentials: true,
-});
+    socket.on("user_online", (userId) => {
+      onlineUsers.set(userId.toString(), socket.id);
+
+      console.log("User online:", userId, socket.id);
+    });
+
+    socket.on("disconnect", () => {
+      for (const [userId, socketId] of onlineUsers.entries()) {
+        if (socketId === socket.id) {
+          onlineUsers.delete(userId);
+          break;
+        }
+      }
+
+      console.log("Socket disconnected:", socket.id);
+    });
+  });
+};
+
+export const getReceiverSocketId = (userId) => {
+  return onlineUsers.get(userId.toString());
+};
