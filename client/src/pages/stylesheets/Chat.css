@@ -1,20 +1,59 @@
-/* ==========================================================================
-   Midnight theme — pure black canvas, indigo/violet accent
-   (palette shared with ChatSidebar.css)
-   ========================================================================== */
+/* ==========================================================
+   CHAT.CSS — full black theme
+   -----------------------------------------------------------
+   Background   #000000
+   Surface      #0D0D0F
+   Surface alt  #131316  (received bubble, input)
+   Border       #232326
+   Text primary #F2F2F5
+   Text muted   #8A8A92
+   Accent       #6C6FF0 -> #4C4FE0 (gradient, "sent" bubbles)
+   Accent soft  rgba(108,111,240,0.15)
+   Danger       #F0575C
+   ========================================================== */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+:root {
+  --bg: #000000;
+  --surface: #0d0d0f;
+  --surface-alt: #131316;
+  --border: #232326;
+  --text: #f2f2f5;
+  --text-muted: #8a8a92;
+  --accent-1: #6c6ff0;
+  --accent-2: #4c4fe0;
+  --accent-soft: rgba(108, 111, 240, 0.15);
+  --danger: #f0575c;
+  --danger-soft: rgba(240, 87, 92, 0.12);
+  --radius-lg: 18px;
+  --radius-md: 12px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55);
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* ==========================================================
+   SCREEN LAYOUT
+   ========================================================== */
 
 .chat-screen {
   display: flex;
-  width: 100%;
   height: 100vh;
-  background: #000000;
-  color: #f2f2f5;
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
   overflow: hidden;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
-
-/* ========================================== MAIN ========================================== */
 
 .chat-main {
   display: flex;
@@ -22,24 +61,28 @@
   flex: 1;
   min-width: 0;
   height: 100%;
-  background: #000000;
+  background: var(--bg);
 }
 
-/* ========================================== HEADER ========================================== */
+/* ==========================================================
+   HEADER
+   ========================================================== */
 
 .chat-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 22px;
-  background: #000000;
-  border-bottom: 1px solid #1a1a1d;
+  padding: 14px 20px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  z-index: 5;
 }
 
 .chat-header-info {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 12px;
   min-width: 0;
 }
 
@@ -49,168 +92,174 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border: none;
   border-radius: 10px;
-  background: #121214;
-  color: #d4d4d9;
-  font-size: 17px;
+  border: none;
+  background: transparent;
+  font-size: 18px;
   cursor: pointer;
+  color: var(--text);
+  flex-shrink: 0;
 }
 
 .menu-btn:hover {
-  background: #1a1a1d;
+  background: var(--surface-alt);
 }
 
 .avatar {
-  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7c5cfc, #4f46e5);
-  color: #ffffff;
+  flex-shrink: 0;
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  color: #fff;
+  font-weight: 600;
   font-size: 14px;
-  font-weight: 700;
-  overflow: hidden;
-}
-
-.avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+  letter-spacing: 0.3px;
 }
 
 .chat-header-name {
-  font-size: 15.5px;
   font-weight: 600;
-  color: #f2f2f5;
+  font-size: 15px;
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: var(--text);
 }
 
 .chat-header-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   font-size: 12.5px;
-  color: #8b8b93;
+  color: var(--text-muted);
+  margin-top: 1px;
 }
 
-/* Little animated audio-wave style status indicator */
-
-.mini-wave {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  height: 12px;
+.logout-btn {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
 }
 
-.mini-wave span {
-  width: 2px;
-  background: #2ed47a;
-  border-radius: 1px;
-  animation: mini-wave-bounce 0.9s ease-in-out infinite;
+.logout-btn:hover {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
-@keyframes mini-wave-bounce {
-  0%,
-  100% {
-    opacity: 0.4;
-    transform: scaleY(0.6);
-  }
-  50% {
-    opacity: 1;
-    transform: scaleY(1);
+@media (max-width: 860px) {
+  .logout-btn {
+    display: none;
   }
 }
 
-/* ========================================== ERROR BANNER ========================================== */
+/* ==========================================================
+   ERROR BANNER
+   ========================================================== */
 
 .chat-error {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 22px;
-  background: #1a0d0d;
-  border-bottom: 1px solid #3a1414;
-  color: #ff6b6b;
-  font-size: 13px;
+  margin: 10px 20px 0;
+  padding: 10px 14px;
+  background: var(--danger-soft);
+  border: 1px solid rgba(240, 87, 92, 0.35);
+  color: #ff8388;
+  border-radius: var(--radius-md);
+  font-size: 13.5px;
 }
 
 .chat-error button {
   border: none;
-  background: none;
-  color: #ff6b6b;
-  font-size: 18px;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
-}
-
-.chat-error button:hover {
   opacity: 0.7;
 }
 
-/* ========================================== MESSAGE LIST ========================================== */
+.chat-error button:hover {
+  opacity: 1;
+}
+
+/* ==========================================================
+   MESSAGE LIST
+   ========================================================== */
 
 .message-list {
   flex: 1;
+  overflow-y: auto;
+  padding: 24px 20px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 24px 10% 20px;
-  overflow-y: auto;
-  background: #000000;
-  background-image:
-    radial-gradient(
-      circle at 25% 15%,
-      rgba(124, 92, 252, 0.06),
-      transparent 40%
-    ),
-    radial-gradient(circle at 75% 85%, rgba(79, 70, 229, 0.05), transparent 40%);
+  gap: 10px;
+  scroll-behavior: smooth;
+  background: var(--bg);
 }
 
-.chat-loading {
-  margin: auto;
-  color: #6f6f77;
-  font-size: 13px;
+.message-list::-webkit-scrollbar {
+  width: 8px;
 }
 
+.message-list::-webkit-scrollbar-thumb {
+  background: #26262a;
+  border-radius: 8px;
+}
+
+.chat-loading,
 .empty-chat {
   margin: auto;
   text-align: center;
-  color: #6f6f77;
-  padding: 40px 20px;
+  color: var(--text-muted);
+  max-width: 280px;
 }
 
 .empty-chat h3 {
   margin: 0 0 6px;
+  color: var(--text);
   font-size: 16px;
   font-weight: 600;
-  color: #d4d4d9;
 }
 
 .empty-chat p {
   margin: 0;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 
-/* ========================================== MESSAGE BUBBLES ========================================== */
+/* ==========================================================
+   MESSAGE ROW + BUBBLE
+   ========================================================== */
 
 .message-row {
   display: flex;
-  justify-content: flex-start;
-  margin: 2px 0;
-  animation: message-in 0.18s ease-out;
+  width: 100%;
+  animation: bubble-in 0.18s ease-out;
 }
 
-@keyframes message-in {
+.message-row.mine {
+  justify-content: flex-end;
+}
+
+.message-row:not(.mine) {
+  justify-content: flex-start;
+}
+
+@keyframes bubble-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -218,81 +267,133 @@
   }
 }
 
-.message-row.mine {
-  justify-content: flex-end;
+.message-bubble-wrapper {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 68%;
+}
+
+.message-row.mine .message-bubble-wrapper {
+  flex-direction: row-reverse;
 }
 
 .message-bubble {
-  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  max-width: 62%;
-  padding: 10px 14px 9px;
-  border-radius: 18px;
-  background: #17171a;
-  border: 1px solid #232326;
-  color: #f2f2f5;
+  padding: 10px 14px 8px;
+  border-radius: var(--radius-lg);
   font-size: 14.5px;
   line-height: 1.45;
-  word-wrap: break-word;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  word-break: break-word;
+  box-shadow: var(--shadow-sm);
+  min-width: 40px;
 }
 
+/* Received: dark charcoal surface, sits on the left */
 .message-row:not(.mine) .message-bubble {
-  border-bottom-left-radius: 5px;
+  background: var(--surface-alt);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 4px;
 }
 
+/* Sent: gradient fill, sits on the right, tail on the opposite corner */
 .message-row.mine .message-bubble {
-  background: linear-gradient(135deg, #7c5cfc, #4f46e5);
-  border: none;
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
   color: #ffffff;
-  border-bottom-right-radius: 5px;
-  box-shadow: 0 2px 10px rgba(90, 70, 230, 0.35);
+  border-bottom-right-radius: 4px;
+}
+
+.message-bubble span:first-child {
+  white-space: pre-wrap;
 }
 
 .message-time {
   align-self: flex-end;
   font-size: 10.5px;
-  color: #7a7a82;
+  margin-top: 4px;
+  opacity: 0.65;
+  letter-spacing: 0.2px;
 }
 
 .message-row.mine .message-time {
-  color: rgba(255, 255, 255, 0.7);
+  color: #ffffff;
 }
 
-/* ========================================== INPUT BAR ========================================== */
+.message-row:not(.mine) .message-time {
+  color: var(--text-muted);
+}
+
+/* Delete button — hidden until hover, sits beside the bubble */
+.delete-message-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.message-bubble-wrapper:hover .delete-message-btn {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.delete-message-btn:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* ==========================================================
+   INPUT BAR
+   ========================================================== */
 
 .chat-input-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 22px;
-  background: #000000;
-  border-top: 1px solid #1a1a1d;
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .chat-input {
   flex: 1;
-  padding: 12px 18px;
-  border: 1px solid #232326;
-  border-radius: 24px;
-  background: #121214;
-  color: #f2f2f5;
+  padding: 12px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
   font-size: 14.5px;
+  color: var(--text);
   outline: none;
   transition:
     border-color 0.15s ease,
+    background 0.15s ease,
     box-shadow 0.15s ease;
 }
 
 .chat-input::placeholder {
-  color: #6f6f77;
+  color: var(--text-muted);
 }
 
 .chat-input:focus {
-  border-color: #7c5cfc;
-  box-shadow: 0 0 0 3px rgba(124, 92, 252, 0.15);
+  background: #17171b;
+  border-color: var(--accent-1);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .chat-input:disabled {
@@ -304,28 +405,29 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 46px;
-  height: 46px;
-  border: none;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
   border-radius: 50%;
-  background: linear-gradient(135deg, #7c5cfc, #4f46e5);
-  color: #ffffff;
-  font-size: 17px;
+  border: none;
+  background: linear-gradient(135deg, var(--accent-1), var(--accent-2));
+  color: #fff;
+  font-size: 16px;
   cursor: pointer;
-  box-shadow: 0 2px 12px rgba(124, 92, 252, 0.35);
+  box-shadow: var(--shadow-sm);
   transition:
     transform 0.12s ease,
-    box-shadow 0.15s ease,
-    opacity 0.15s ease;
+    box-shadow 0.12s ease,
+    opacity 0.12s ease;
 }
 
 .send-btn:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(124, 92, 252, 0.5);
+  box-shadow: var(--shadow-md);
 }
 
 .send-btn:active:not(:disabled) {
-  transform: scale(0.94);
+  transform: translateY(0);
 }
 
 .send-btn:disabled {
@@ -334,118 +436,91 @@
   box-shadow: none;
 }
 
-/* ========================================== SCROLLBAR ========================================== */
+/* ==========================================================
+   FOCUS VISIBILITY (accessibility)
+   ========================================================== */
 
-.message-list::-webkit-scrollbar {
-  width: 6px;
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent-1);
+  outline-offset: 2px;
 }
 
-.message-list::-webkit-scrollbar-thumb {
-  background: #262629;
-  border-radius: 3px;
-}
-
-.message-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-/* ========================================== RESPONSIVE ========================================== */
+/* ==========================================================
+   RESPONSIVE
+   ========================================================== */
 
 @media (max-width: 768px) {
   .menu-btn {
     display: flex;
   }
 
-  .message-bubble {
-    max-width: 80%;
+  .message-bubble-wrapper {
+    max-width: 82%;
+  }
+
+  .chat-header,
+  .chat-input-bar {
+    padding: 12px 14px;
   }
 
   .message-list {
-    padding-left: 5%;
-    padding-right: 5%;
+    padding: 16px 14px;
   }
 }
 
-/* ==========================================================================
-   Chat.css — extras for the logout control
-   Palette shared with ChatSidebar.css, styles.css, UserSearch.css
-   ========================================================================== */
+/* voice call button styling */
 
-.logout-btn {
-  flex-shrink: 0;
-  padding: 9px 18px;
-  border: 1px solid #232326;
-  border-radius: 20px;
-  background: #121214;
-  color: #d4d4d9;
-  font-size: 13px;
-  font-weight: 600;
+.chat-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.voice-call-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--accent);
   cursor: pointer;
   transition:
     background 0.15s ease,
+    transform 0.15s ease;
+}
+
+.voice-call-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  transform: translateY(-1px);
+}
+
+.voice-call-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.voice-call-icon {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.logout-btn {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
     border-color 0.15s ease,
     color 0.15s ease;
 }
 
 .logout-btn:hover {
-  background: #1a0d0d;
-  border-color: #3a1414;
-  color: #ff6b6b;
-}
-
-.logout-btn:active {
-  transform: scale(0.97);
-}
-
-@media (max-width: 480px) {
-  .logout-btn {
-    padding: 8px 12px;
-    font-size: 12px;
-  }
-}
-
-/* Message-delete button styling */
-
-.message-bubble-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.delete-message-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border: 1px solid #232326;
-  border-radius: 50%;
-  background: #17171a;
-  color: #8b8b93;
-  cursor: pointer;
-  opacity: 0;
-  transform: scale(0.85);
-  pointer-events: none;
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease,
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.message-row:hover .delete-message-btn {
-  opacity: 1;
-  transform: scale(1);
-  pointer-events: auto;
-}
-
-.delete-message-btn:hover {
-  background: #2a1414;
-  border-color: #ff6b6b;
-  color: #ff6b6b;
-}
-
-.delete-message-btn:active {
-  transform: scale(0.9);
+  border-color: var(--danger-dim);
+  color: var(--danger);
 }

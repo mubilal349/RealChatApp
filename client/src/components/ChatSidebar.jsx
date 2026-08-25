@@ -37,6 +37,8 @@ function initials(name = "") {
 
 export default function ChatSidebar({
   activeId,
+  sidebarOpen,
+  onCloseSidebar,
   onSelectChat,
   onNewChat,
   onLogout,
@@ -478,181 +480,195 @@ export default function ChatSidebar({
 
   if (showSettings) {
     return (
-      <aside className="chat-sidebar settings-sidebar">
-        {/* SETTINGS HEADER */}
+      <>
+        {sidebarOpen && (
+          <div
+            className="sidebar-overlay"
+            onClick={onCloseSidebar}
+            aria-hidden="true"
+          />
+        )}
 
-        <div className="settings-header">
-          <button
-            type="button"
-            className="settings-back-btn"
-            onClick={() => {
-              setShowSettings(false);
-              setSettingsError("");
-              setSettingsMessage("");
-            }}
-          >
-            ←
-          </button>
+        <aside
+          className={`chat-sidebar ${sidebarOpen ? "chat-sidebar-open" : ""}`}
+        >
+          {/* SETTINGS HEADER */}
 
-          <div>
-            <h2>Settings</h2>
-
-            <span>Manage your account</span>
-          </div>
-        </div>
-
-        {/* SETTINGS CONTENT */}
-
-        <div className="settings-content">
-          {settingsMessage && (
-            <div className="settings-success">✓ {settingsMessage}</div>
-          )}
-
-          {settingsError && (
-            <div className="settings-error">{settingsError}</div>
-          )}
-
-          {/* PROFILE */}
-
-          <form onSubmit={handleSaveProfile}>
-            <div className="settings-section">
-              <h3>Profile</h3>
-
-              <div className="settings-field">
-                <label>Username</label>
-
-                <input
-                  type="text"
-                  name="username"
-                  value={profile.username}
-                  onChange={handleProfileChange}
-                  placeholder="Your username"
-                />
-              </div>
-
-              <div className="settings-field">
-                <label>Bio</label>
-
-                <input
-                  type="text"
-                  name="bio"
-                  value={profile.bio}
-                  onChange={handleProfileChange}
-                  placeholder="Tell people about yourself"
-                  maxLength={120}
-                />
-
-                <small>{profile.bio.length}/120</small>
-              </div>
-
-              <div className="settings-field">
-                <label>Description</label>
-
-                <textarea
-                  name="description"
-                  value={profile.description}
-                  onChange={handleProfileChange}
-                  placeholder="Write something about yourself..."
-                  rows={4}
-                  maxLength={500}
-                />
-
-                <small>{profile.description.length}/500</small>
-              </div>
-
-              <button
-                type="submit"
-                className="settings-save-btn"
-                disabled={savingProfile}
-              >
-                {savingProfile ? "Saving..." : "Save profile"}
-              </button>
-            </div>
-          </form>
-
-          {/* SECURITY */}
-
-          <form onSubmit={handleChangePassword}>
-            <div className="settings-section">
-              <h3>Security</h3>
-
-              <div className="settings-field">
-                <label>Current password</label>
-
-                <input
-                  type="password"
-                  name="currentPassword"
-                  value={passwords.currentPassword}
-                  onChange={handlePasswordChange}
-                  placeholder="Current password"
-                />
-              </div>
-
-              <div className="settings-field">
-                <label>New password</label>
-
-                <input
-                  type="password"
-                  name="newPassword"
-                  value={passwords.newPassword}
-                  onChange={handlePasswordChange}
-                  placeholder="At least 8 characters"
-                />
-              </div>
-
-              <div className="settings-field">
-                <label>Confirm new password</label>
-
-                <input
-                  type="password"
-                  name="confirmPassword"
-                  value={passwords.confirmPassword}
-                  onChange={handlePasswordChange}
-                  placeholder="Repeat new password"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="settings-password-btn"
-                disabled={changingPassword}
-              >
-                {changingPassword ? "Changing password..." : "Change password"}
-              </button>
-            </div>
-          </form>
-
-          {/* DANGER ZONE */}
-
-          <div className="settings-section danger-section">
-            <h3>Danger zone</h3>
-
-            <p>Deleting your account is permanent and cannot be undone.</p>
-
+          <div className="settings-header">
             <button
               type="button"
-              className="delete-account-btn"
-              onClick={handleDeleteAccount}
-              disabled={deletingAccount}
+              className="settings-back-btn"
+              onClick={() => {
+                setShowSettings(false);
+                setSettingsError("");
+                setSettingsMessage("");
+              }}
             >
-              {deletingAccount ? "Deleting..." : "Delete account"}
+              ←
+            </button>
+
+            <div>
+              <h2>Settings</h2>
+
+              <span>Manage your account</span>
+            </div>
+          </div>
+
+          {/* SETTINGS CONTENT */}
+
+          <div className="settings-content">
+            {settingsMessage && (
+              <div className="settings-success">✓ {settingsMessage}</div>
+            )}
+
+            {settingsError && (
+              <div className="settings-error">{settingsError}</div>
+            )}
+
+            {/* PROFILE */}
+
+            <form onSubmit={handleSaveProfile}>
+              <div className="settings-section">
+                <h3>Profile</h3>
+
+                <div className="settings-field">
+                  <label>Username</label>
+
+                  <input
+                    type="text"
+                    name="username"
+                    value={profile.username}
+                    onChange={handleProfileChange}
+                    placeholder="Your username"
+                  />
+                </div>
+
+                <div className="settings-field">
+                  <label>Bio</label>
+
+                  <input
+                    type="text"
+                    name="bio"
+                    value={profile.bio}
+                    onChange={handleProfileChange}
+                    placeholder="Tell people about yourself"
+                    maxLength={120}
+                  />
+
+                  <small>{profile.bio.length}/120</small>
+                </div>
+
+                <div className="settings-field">
+                  <label>Description</label>
+
+                  <textarea
+                    name="description"
+                    value={profile.description}
+                    onChange={handleProfileChange}
+                    placeholder="Write something about yourself..."
+                    rows={4}
+                    maxLength={500}
+                  />
+
+                  <small>{profile.description.length}/500</small>
+                </div>
+
+                <button
+                  type="submit"
+                  className="settings-save-btn"
+                  disabled={savingProfile}
+                >
+                  {savingProfile ? "Saving..." : "Save profile"}
+                </button>
+              </div>
+            </form>
+
+            {/* SECURITY */}
+
+            <form onSubmit={handleChangePassword}>
+              <div className="settings-section">
+                <h3>Security</h3>
+
+                <div className="settings-field">
+                  <label>Current password</label>
+
+                  <input
+                    type="password"
+                    name="currentPassword"
+                    value={passwords.currentPassword}
+                    onChange={handlePasswordChange}
+                    placeholder="Current password"
+                  />
+                </div>
+
+                <div className="settings-field">
+                  <label>New password</label>
+
+                  <input
+                    type="password"
+                    name="newPassword"
+                    value={passwords.newPassword}
+                    onChange={handlePasswordChange}
+                    placeholder="At least 8 characters"
+                  />
+                </div>
+
+                <div className="settings-field">
+                  <label>Confirm new password</label>
+
+                  <input
+                    type="password"
+                    name="confirmPassword"
+                    value={passwords.confirmPassword}
+                    onChange={handlePasswordChange}
+                    placeholder="Repeat new password"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="settings-password-btn"
+                  disabled={changingPassword}
+                >
+                  {changingPassword
+                    ? "Changing password..."
+                    : "Change password"}
+                </button>
+              </div>
+            </form>
+
+            {/* DANGER ZONE */}
+
+            <div className="settings-section danger-section">
+              <h3>Danger zone</h3>
+
+              <p>Deleting your account is permanent and cannot be undone.</p>
+
+              <button
+                type="button"
+                className="delete-account-btn"
+                onClick={handleDeleteAccount}
+                disabled={deletingAccount}
+              >
+                {deletingAccount ? "Deleting..." : "Delete account"}
+              </button>
+            </div>
+          </div>
+
+          {/* SETTINGS FOOTER */}
+
+          <div className="settings-footer">
+            <button
+              type="button"
+              className="settings-logout-btn"
+              onClick={onLogout}
+            >
+              <span>↪</span>
+              Log out
             </button>
           </div>
-        </div>
-
-        {/* SETTINGS FOOTER */}
-
-        <div className="settings-footer">
-          <button
-            type="button"
-            className="settings-logout-btn"
-            onClick={onLogout}
-          >
-            <span>↪</span>
-            Log out
-          </button>
-        </div>
-      </aside>
+        </aside>
+      </>
     );
   }
 

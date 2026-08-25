@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./stylesheets/Chat.css";
 
+import { socket } from "../socket/socket.js";
+
 import {
   getConversations,
   getMessages,
@@ -59,6 +61,7 @@ function normalizeMessages(data) {
 
 export default function Chat() {
   const navigate = useNavigate();
+
   // ========================================
   // STATE
   // ========================================
@@ -79,23 +82,269 @@ export default function Chat() {
 
   const [error, setError] = useState("");
 
+  // ========================================
+  // MOBILE SIDEBAR STATE
+  // ========================================
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const [showUserSearch, setShowUserSearch] = useState(false);
 
+  // ========================================
+  // VOICE CALL STATE
+  // ========================================
+
+  const [callStatus, setCallStatus] = useState("idle");
+  // idle
+  // calling
+  // incoming
+  // connected
+
+  const [isMuted, setIsMuted] = useState(false);
+
+  const [incomingCall, setIncomingCall] = useState(null);
+  const [callPeerId, setCallPeerId] = useState(null);
+
+  const localStreamRef = useRef(null);
+  const peerConnectionRef = useRef(null);
+  const remoteAudioRef = useRef(null);
+
   const listEndRef = useRef(null);
 
-  // logout function
+  // ========================================
+  // VOICE CALL CLEANUP
+  // ========================================
+
+  const cleanupCall = () => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+    }
+
+    if (peerConnectionRef.current) {
+      peerConnectionRef.current.ontrack = null;
+      peerConnectionRef.current.onicecandidate = null;
+      peerConnectionRef.current.onconnectionstatechange = null;
+      peerConnectionRef.current.close();
+      peerConnectionRef.current = null;
+    }
+
+    if (remoteAudioRef.current) {
+      remoteAudioRef.current.srcObject = null;
+    }
+
+    setIncomingCall(null);
+    setCallPeerId(null);
+    setCallStatus("idle");
+    setIsMuted(false);
+  };
+
+  // ========================================
+  // CREATE WEBRTC CONNECTION
+  // ========================================
+
+  const createPeerConnection = (receiverId) => {
+    const peerConnection = new RTCPeerConnection({
+      iceServers: [
+        {
+          urls: "stun:stun.l.google.com:19302",
+        },
+      ],
+    });
+
+    peerConnection.onicecandidate = (event) => {
+      if (!event.candidate) return;
+
+      socket.emit("ice-candidate", {
+        receiverId,
+        candidate: event.candidate,
+      });
+    };
+
+    peerConnection.ontrack = (event) => {
+      console.log("Remote audio received");
+
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.srcObject = event.streams[0];
+      }
+    };
+
+    peerConnection.onconnectionstatechange = () => {
+      console.log("WebRTC connection:", peerConnection.connectionState);
+
+      if (peerConnection.connectionState === "connected") {
+        setCallStatus("connected");
+      }
+
+      if (
+        peerConnection.connectionState === "failed" ||
+        peerConnection.connectionState === "disconnected" ||
+        peerConnection.connectionState === "closed"
+      ) {
+        cleanupCall();
+      }
+    };
+
+    return peerConnection;
+  };
+
+  // vioce call start function
+  const startVoiceCall = async () => {
+    if (!activeId) {
+      setError("Please select a contact first.");
+      return;
+    }
+
+    try {
+      setError("");
+      setCallPeerId(String(activeId));
+      setCallStatus("calling");
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      });
+
+      localStreamRef.current = stream;
+
+      const peerConnection = createPeerConnection(activeId);
+
+      peerConnectionRef.current = peerConnection;
+
+      stream.getTracks().forEach((track) => {
+        peerConnection.addTrack(track, stream);
+      });
+
+      const offer = await peerConnection.createOffer();
+
+      await peerConnection.setLocalDescription(offer);
+
+      socket.emit("call-user", {
+        receiverId: activeId,
+        offer,
+      });
+
+      console.log("📞 Calling:", activeId);
+    } catch (error) {
+      console.error("Voice call error:", error);
+
+      setCallStatus("idle");
+
+      setError(
+        "Unable to access your microphone. Please allow microphone permission.",
+      );
+    }
+  };
+
+  // Accept call function
+  const acceptVoiceCall = async () => {
+    if (!incomingCall) return;
+
+    try {
+      const { callerId, offer } = incomingCall;
+      setCallPeerId(String(callerId));
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: false,
+      });
+
+      localStreamRef.current = stream;
+
+      const peerConnection = createPeerConnection(callerId);
+
+      peerConnectionRef.current = peerConnection;
+
+      stream.getTracks().forEach((track) => {
+        peerConnection.addTrack(track, stream);
+      });
+
+      await peerConnection.setRemoteDescription(
+        new RTCSessionDescription(offer),
+      );
+
+      const answer = await peerConnection.createAnswer();
+
+      await peerConnection.setLocalDescription(answer);
+
+      socket.emit("call-accepted", {
+        callerId,
+        answer,
+      });
+
+      setIncomingCall(null);
+      setCallStatus("connected");
+    } catch (error) {
+      console.error("Accept call error:", error);
+
+      setCallStatus("idle");
+      setIncomingCall(null);
+    }
+  };
+
+  // ========================================
+  // DECLINE INCOMING CALL
+  // ========================================
+
+  const declineVoiceCall = () => {
+    if (incomingCall?.callerId) {
+      socket.emit("end-call", {
+        receiverId: incomingCall.callerId,
+      });
+    }
+
+    cleanupCall();
+  };
+
+  // ========================================
+  // END VOICE CALL
+  // ========================================
+
+  const endVoiceCall = () => {
+    const receiverId = callPeerId || activeId;
+
+    if (receiverId) {
+      socket.emit("end-call", {
+        receiverId,
+      });
+    }
+
+    cleanupCall();
+  };
+
+  // ========================================
+  // MUTE / UNMUTE
+  // ========================================
+
+  const toggleMute = () => {
+    if (!localStreamRef.current) return;
+
+    const audioTrack = localStreamRef.current.getAudioTracks()[0];
+
+    if (!audioTrack) return;
+
+    audioTrack.enabled = !audioTrack.enabled;
+    setIsMuted(!audioTrack.enabled);
+  };
+
+  // ========================================
+  // LOGOUT
+  // ========================================
+
   const handleLogout = () => {
     const confirmed = window.confirm("Are you sure you want to logout?");
 
-    if (!confirmed) return;
+    if (!confirmed) {
+      return;
+    }
 
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("activeChat");
 
-    navigate("/login", { replace: true });
+    navigate("/login", {
+      replace: true,
+    });
   };
 
   // ========================================
@@ -169,6 +418,21 @@ export default function Chat() {
     loadConversations();
   }, []);
 
+  useEffect(() => {
+    if (!currentUserId) return;
+
+    socket.connect();
+
+    socket.emit("register", currentUserId);
+
+    console.log("Socket registered:", currentUserId);
+
+    return () => {
+      cleanupCall();
+      socket.disconnect();
+    };
+  }, [currentUserId]);
+
   const loadConversations = async (selectFirst = false) => {
     try {
       setLoadingContacts(true);
@@ -183,10 +447,7 @@ export default function Chat() {
 
       setContacts(conversationList);
 
-      // --------------------------------------
       // Automatically select first conversation
-      // --------------------------------------
-
       if (selectFirst && conversationList.length > 0) {
         const firstUser = conversationList[0]?.user;
 
@@ -206,6 +467,115 @@ export default function Chat() {
       setLoadingContacts(false);
     }
   };
+
+  // recive incomming call useeffect
+  useEffect(() => {
+    const handleIncomingCall = ({ callerId, offer }) => {
+      console.log("📞 Incoming call:", callerId);
+
+      setIncomingCall({
+        callerId,
+        offer,
+      });
+
+      setCallPeerId(String(callerId));
+      setCallStatus("incoming");
+    };
+
+    socket.on("incoming-call", handleIncomingCall);
+
+    return () => {
+      socket.off("incoming-call", handleIncomingCall);
+    };
+  }, []);
+
+  // Recive the answer useefftct
+  useEffect(() => {
+    const handleCallAnswer = async ({ answer }) => {
+      console.log("✅ Call answered");
+
+      if (!peerConnectionRef.current) return;
+
+      await peerConnectionRef.current.setRemoteDescription(
+        new RTCSessionDescription(answer),
+      );
+    };
+
+    socket.on("call-answer", handleCallAnswer);
+
+    return () => {
+      socket.off("call-answer", handleCallAnswer);
+    };
+  }, []);
+
+  // ICE candidates
+  useEffect(() => {
+    const handleIceCandidate = async ({ candidate }) => {
+      if (!peerConnectionRef.current) return;
+
+      try {
+        await peerConnectionRef.current.addIceCandidate(
+          new RTCIceCandidate(candidate),
+        );
+      } catch (error) {
+        console.error("ICE candidate error:", error);
+      }
+    };
+
+    socket.on("ice-candidate", handleIceCandidate);
+
+    return () => {
+      socket.off("ice-candidate", handleIceCandidate);
+    };
+  }, []);
+
+  // ========================================
+  // CALL FAILED
+  // ========================================
+
+  useEffect(() => {
+    const handleCallFailed = ({ message }) => {
+      console.error("Call failed:", message);
+      setError(message || "User is offline.");
+      cleanupCall();
+    };
+
+    socket.on("call-failed", handleCallFailed);
+
+    return () => {
+      socket.off("call-failed", handleCallFailed);
+    };
+  }, []);
+
+  // ========================================
+  // CALL ENDED BY OTHER USER
+  // ========================================
+
+  useEffect(() => {
+    const handleCallEnded = () => {
+      console.log("📴 Call ended by the other user");
+      cleanupCall();
+    };
+
+    socket.on("call-ended", handleCallEnded);
+
+    return () => {
+      socket.off("call-ended", handleCallEnded);
+    };
+  }, []);
+
+  // Cleanup when Chat is unmounted.
+  useEffect(() => {
+    return () => {
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+
+      if (peerConnectionRef.current) {
+        peerConnectionRef.current.close();
+      }
+    };
+  }, []);
 
   // ========================================
   // ACTIVE CONTACT
@@ -244,10 +614,7 @@ export default function Chat() {
 
       setMessages(messageList);
 
-      // --------------------------------------
       // Mark messages as read
-      // --------------------------------------
-
       try {
         await markMessagesAsRead(userId);
       } catch (readError) {
@@ -281,11 +648,15 @@ export default function Chat() {
 
   const selectContact = (userId) => {
     if (!userId) {
+      setActiveId(null);
+      setMessages([]);
       return;
     }
 
     setActiveId(String(userId));
 
+    // IMPORTANT:
+    // Close mobile sidebar after selecting chat
     setSidebarOpen(false);
 
     setError("");
@@ -307,10 +678,7 @@ export default function Chat() {
         throw new Error("Selected user ID is missing");
       }
 
-      // --------------------------------------
       // Create OR find existing conversation
-      // --------------------------------------
-
       console.log("Creating/finding conversation with:", userId);
 
       const conversation = await createConversation(userId);
@@ -323,10 +691,7 @@ export default function Chat() {
         throw new Error("Conversation ID was not returned by server");
       }
 
-      // --------------------------------------
       // Build sidebar contact
-      // --------------------------------------
-
       const newContact = {
         conversationId,
 
@@ -339,10 +704,7 @@ export default function Chat() {
         unreadCount: conversation?.unreadCount || 0,
       };
 
-      // --------------------------------------
       // Add to contacts if not already there
-      // --------------------------------------
-
       setContacts((previousContacts) => {
         const existingIndex = previousContacts.findIndex((contact) => {
           const existingUserId = getUserId(contact?.user);
@@ -377,18 +739,13 @@ export default function Chat() {
         return [newContact, ...previousContacts];
       });
 
-      // --------------------------------------
       // Open chat
-      // --------------------------------------
-
       setActiveId(userId);
 
-      // --------------------------------------
       // Close search
-      // --------------------------------------
-
       setShowUserSearch(false);
 
+      // Close mobile sidebar
       setSidebarOpen(false);
 
       console.log("Conversation opened:", conversationId);
@@ -427,18 +784,12 @@ export default function Chat() {
 
       setError("");
 
-      // --------------------------------------
       // Find active contact
-      // --------------------------------------
-
-      let contact = contacts.find(
+      const contact = contacts.find(
         (item) => getUserId(item?.user) === String(activeId),
       );
 
-      // --------------------------------------
       // Make sure conversation exists
-      // --------------------------------------
-
       let conversationId = contact?.conversationId;
 
       if (!conversationId) {
@@ -467,10 +818,7 @@ export default function Chat() {
         );
       }
 
-      // --------------------------------------
       // SEND
-      // --------------------------------------
-
       const response = await sendMessage({
         conversationId,
 
@@ -483,32 +831,20 @@ export default function Chat() {
 
       console.log("Send message response:", response);
 
-      // --------------------------------------
       // Extract message
-      // --------------------------------------
-
       const newMessage = response?.data || response?.message || response;
 
       if (!newMessage || typeof newMessage !== "object") {
         throw new Error("Invalid message returned from server");
       }
 
-      // --------------------------------------
       // Add message to UI
-      // --------------------------------------
-
       setMessages((previousMessages) => [...previousMessages, newMessage]);
 
-      // --------------------------------------
       // Clear input
-      // --------------------------------------
-
       setDraft("");
 
-      // --------------------------------------
       // Update sidebar
-      // --------------------------------------
-
       setContacts((previousContacts) =>
         previousContacts.map((item) => {
           if (getUserId(item?.user) === String(activeId)) {
@@ -529,10 +865,7 @@ export default function Chat() {
         }),
       );
 
-      // --------------------------------------
       // Reload conversations from MongoDB
-      // --------------------------------------
-
       const refreshed = await getConversations();
 
       if (Array.isArray(refreshed)) {
@@ -580,6 +913,22 @@ export default function Chat() {
   };
 
   // ========================================
+  // OPEN SIDEBAR
+  // ========================================
+
+  const handleOpenSidebar = () => {
+    setSidebarOpen(true);
+  };
+
+  // ========================================
+  // CLOSE SIDEBAR
+  // ========================================
+
+  const handleCloseSidebar = () => {
+    setSidebarOpen(false);
+  };
+
+  // ========================================
   // UI
   // ========================================
 
@@ -591,6 +940,8 @@ export default function Chat() {
 
       <ChatSidebar
         activeId={activeId}
+        sidebarOpen={sidebarOpen}
+        onCloseSidebar={handleCloseSidebar}
         onSelectChat={(userId, conversation) => {
           console.log("Sidebar selected:", userId, conversation);
 
@@ -598,7 +949,11 @@ export default function Chat() {
         }}
         onNewChat={() => {
           setShowUserSearch(true);
+
+          // Close sidebar on mobile
+          setSidebarOpen(false);
         }}
+        onLogout={handleLogout}
       />
 
       {/* ====================================
@@ -625,28 +980,38 @@ export default function Chat() {
 
         <header className="chat-header">
           <div className="chat-header-info">
+            {/* MOBILE HAMBURGER */}
+
             <button
+              type="button"
               className="menu-btn"
-              onClick={() => setSidebarOpen((value) => !value)}
-              aria-label="Toggle contact list"
+              onClick={handleOpenSidebar}
+              aria-label="Open contact list"
+              aria-expanded={sidebarOpen}
             >
               ☰
             </button>
+
+            {/* ACTIVE USER AVATAR */}
 
             {activeContact && (
               <div className="avatar">
                 {initials(
                   activeContact.user?.name ||
+                    activeContact.user?.username ||
                     activeContact.user?.email ||
                     "User",
                 )}
               </div>
             )}
 
+            {/* USER INFO */}
+
             <div>
               <div className="chat-header-name">
                 {activeContact
                   ? activeContact.user?.name ||
+                    activeContact.user?.username ||
                     activeContact.user?.email ||
                     "User"
                   : "Select a contact"}
@@ -658,11 +1023,114 @@ export default function Chat() {
             </div>
           </div>
 
-          {/* LOGOUT */}
-          <button type="button" className="logout-btn" onClick={handleLogout}>
-            Logout
-          </button>
+          {/* CALL + LOGOUT */}
+
+          <div className="chat-header-actions">
+            {activeContact && (
+              <button
+                type="button"
+                className="voice-call-btn"
+                onClick={startVoiceCall}
+                disabled={callStatus !== "idle"}
+                title="Voice call"
+                aria-label="Voice call"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  className="voice-call-icon"
+                  aria-hidden="true"
+                >
+                  <path d="M6.62 10.79a15.46 15.46 0 0 0 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1C10.61 21 3 13.39 3 4c0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" />
+                </svg>
+              </button>
+            )}
+
+            <button type="button" className="logout-btn" onClick={handleLogout}>
+              Logout
+            </button>
+          </div>
         </header>
+
+        {/* ==================================
+            VOICE CALL UI
+        ================================== */}
+
+        {callStatus === "incoming" && incomingCall && (
+          <div className="incoming-call-overlay">
+            <div className="incoming-call-box">
+              <div className="incoming-call-icon">📞</div>
+              <h2>Incoming Voice Call</h2>
+              <p>
+                {activeContact?.user?.name ||
+                  activeContact?.user?.username ||
+                  activeContact?.user?.email ||
+                  "Someone"}{" "}
+                is calling you.
+              </p>
+
+              <div className="call-actions">
+                <button
+                  type="button"
+                  className="decline-call-btn"
+                  onClick={declineVoiceCall}
+                >
+                  ❌ Decline
+                </button>
+
+                <button
+                  type="button"
+                  className="accept-call-btn"
+                  onClick={acceptVoiceCall}
+                >
+                  ✅ Accept
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {(callStatus === "calling" || callStatus === "connected") && (
+          <div className="voice-call-panel">
+            <div className="voice-call-info">
+              <span className="voice-call-icon">📞</span>
+              <div>
+                <strong>
+                  {activeContact?.user?.name ||
+                    activeContact?.user?.username ||
+                    activeContact?.user?.email ||
+                    "Voice call"}
+                </strong>
+                <span>
+                  {callStatus === "calling" ? "Calling..." : "Connected"}
+                </span>
+              </div>
+            </div>
+
+            <div className="call-controls">
+              <button
+                type="button"
+                className={`mute-call-btn ${isMuted ? "muted" : ""}`}
+                onClick={toggleMute}
+                title={isMuted ? "Unmute microphone" : "Mute microphone"}
+              >
+                {isMuted ? "🔇 Unmute" : "🎤 Mute"}
+              </button>
+
+              <button
+                type="button"
+                className="end-call-btn"
+                onClick={endVoiceCall}
+                title="End call"
+              >
+                🔴 End
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Remote WebRTC audio. */}
+        <audio ref={remoteAudioRef} autoPlay playsInline />
 
         {/* ==================================
             ERROR
@@ -672,7 +1140,11 @@ export default function Chat() {
           <div className="chat-error">
             <span>{error}</span>
 
-            <button type="button" onClick={() => setError("")}>
+            <button
+              type="button"
+              onClick={() => setError("")}
+              aria-label="Close error"
+            >
               ×
             </button>
           </div>
@@ -714,6 +1186,8 @@ export default function Chat() {
                         {formatTime(message.createdAt)}
                       </span>
                     </div>
+
+                    {/* DELETE MY MESSAGE */}
 
                     {mine && (
                       <button
