@@ -15,8 +15,19 @@ import {
   deleteMessage,
 } from "../services/messageService";
 
+import {
+  getGroups,
+  createGroup,
+  addMember,
+  getGroupMessages,
+  sendGroupMessage,
+} from "../services/groupService";
+
+import { searchUsers } from "../services/userService";
+
 import ChatSidebar from "../components/ChatSidebar";
 import UserSearch from "../components/UserSearch";
+import YourExistingPrivateChat from "../components/YourExistingPrivateChat.jsx";
 
 // ==========================================
 // HELPERS
@@ -176,6 +187,173 @@ export default function Chat() {
 
   const [incomingVideoCall, setIncomingVideoCall] = useState(null);
   const [videoCallPeerId, setVideoCallPeerId] = useState(null);
+
+  // ========================================
+  // GROUPS
+  // ========================================
+
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+
+  const [groupName, setGroupName] = useState("");
+  const [groupDescription, setGroupDescription] = useState("");
+  const [creatingGroup, setCreatingGroup] = useState(false);
+
+  const handleCreateGroup = async () => {
+    if (!groupName.trim()) {
+      alert("Please enter a group name");
+      return;
+    }
+
+    try {
+      setCreatingGroup(true);
+
+      const group = await createGroup({
+        name: groupName.trim(),
+        description: groupDescription.trim(),
+      });
+
+      console.log("GROUP CREATED:", group);
+
+      setShowCreateGroup(false);
+      setGroupName("");
+      setGroupDescription("");
+
+      // Reload sidebar groups
+      window.location.reload();
+    } catch (error) {
+      console.error("Create group error:", error);
+      alert(error.message || "Failed to create group");
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
+
+  const handleNewGroup = () => {
+    console.log("Opening create group");
+    setShowCreateGroup(true);
+  };
+
+  const [selectedGroup, setSelectedGroup] = useState(null);
+  const [showAddMembers, setShowAddMembers] = useState(false);
+
+  const handleSelectGroup = async (group) => {
+    console.log("SELECTED GROUP:", group);
+
+    setSelectedGroup(group);
+    setShowAddMembers(false);
+
+    try {
+      setGroupMessagesLoading(true);
+
+      const messages = await getGroupMessages(group._id);
+
+      console.log("GROUP MESSAGES:", messages);
+
+      setGroupMessages(messages);
+    } catch (error) {
+      console.error("LOAD GROUP MESSAGES ERROR:", error);
+      setGroupMessages([]);
+    } finally {
+      setGroupMessagesLoading(false);
+    }
+  };
+
+  // ========================================
+  // ADDING MEMEBERS
+  // ========================================
+
+  const [userSearch, setUserSearch] = useState("");
+  const [searchResults, setSearchResults] = useState([]);
+  const [addingMember, setAddingMember] = useState(false);
+
+  const handleSearchUsers = async (value) => {
+    setUserSearch(value);
+
+    if (!value.trim()) {
+      setSearchResults([]);
+      return;
+    }
+
+    try {
+      const users = await searchUsers(value);
+
+      setSearchResults(users || []);
+    } catch (error) {
+      console.error("User search error:", error);
+      setSearchResults([]);
+    }
+  };
+
+  // ADD MEMBER FUNCTION
+
+  const handleAddMember = async (userId) => {
+    if (!selectedGroup?._id) {
+      console.error("Group ID is missing");
+      return;
+    }
+
+    try {
+      console.log("ADDING MEMBER:", {
+        groupId: selectedGroup._id,
+        userId,
+      });
+
+      const updatedGroup = await addMember(selectedGroup._id, userId);
+
+      console.log("MEMBER ADDED:", updatedGroup);
+
+      setSelectedGroup(updatedGroup);
+    } catch (error) {
+      console.error("ADD MEMBER ERROR:", error);
+    }
+  };
+
+  // ========================================
+  // GROUPS MESSAGES
+  // ========================================
+
+  const [groupMessages, setGroupMessages] = useState([]);
+  const [groupMessageText, setGroupMessageText] = useState("");
+  const [groupMessagesLoading, setGroupMessagesLoading] = useState(false);
+
+  // ========================================
+  // GROUP CHAT
+  // ========================================
+
+  const [chatType, setChatType] = useState("private");
+
+  const handleSelectChat = (userId, conversation) => {
+    setChatType("private");
+
+    setSelectedGroup(null);
+
+    selectContact(userId);
+  };
+
+  const [messageText, setMessageText] = useState("");
+
+  const handleSendGroupMessage = async () => {
+    if (!selectedGroup) {
+      return;
+    }
+
+    if (!groupMessage.trim()) {
+      return;
+    }
+
+    try {
+      const newMessage = await sendGroupMessage(
+        selectedGroup._id,
+        groupMessage.trim(),
+      );
+
+      setGroupMessages((previous) => [...previous, newMessage]);
+
+      setGroupMessage("");
+    } catch (error) {
+      console.error("Failed to send group message:", error);
+    }
+  };
 
   // ========================================
   // REFS
@@ -2398,9 +2576,10 @@ export default function Chat() {
         activeId={activeId}
         sidebarOpen={sidebarOpen}
         onCloseSidebar={handleCloseSidebar}
+        onNewGroup={handleNewGroup}
+        onSelectGroup={handleSelectGroup}
         onSelectChat={(userId, conversation) => {
           console.log("Sidebar selected:", userId, conversation);
-
           selectContact(userId);
         }}
         onNewChat={() => {
@@ -2409,7 +2588,6 @@ export default function Chat() {
         }}
         onLogout={handleLogout}
       />
-
       {/* ====================================
           USER SEARCH
       ==================================== */}
@@ -2932,6 +3110,287 @@ export default function Chat() {
 
           <div ref={listEndRef} />
         </div>
+
+        {/* ==================================
+            GROUPS
+        ================================== */}
+
+        {showCreateGroup && (
+          <div className="create-group-modal">
+            <div className="create-group-box">
+              <h2>Create New Group</h2>
+
+              <input
+                type="text"
+                placeholder="Group name"
+                value={groupName}
+                onChange={(e) => setGroupName(e.target.value)}
+              />
+
+              <textarea
+                placeholder="Group description"
+                value={groupDescription}
+                onChange={(e) => setGroupDescription(e.target.value)}
+              />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCreateGroup(false);
+                  setGroupName("");
+                  setGroupDescription("");
+                }}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCreateGroup}
+                disabled={creatingGroup}
+              >
+                {creatingGroup ? "Creating..." : "Create Group"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ==================================
+            SHOW GROUPS MEMBERS AND ADD
+        ================================== */}
+
+        {showAddMembers && selectedGroup && (
+          <div className="group-members-modal">
+            <div className="group-members-box">
+              {/* HEADER */}
+              <div className="group-members-header">
+                <div>
+                  <h2>{selectedGroup.name}</h2>
+                  <span>{selectedGroup.members?.length || 0} members</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddMembers(false);
+                    setUserSearch("");
+                    setSearchResults([]);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+
+              {/* ==============================
+          CURRENT MEMBERS
+      ============================== */}
+
+              <div className="current-group-members">
+                <h3>Members</h3>
+
+                {selectedGroup.members?.length > 0 ? (
+                  selectedGroup.members.map((member) => {
+                    const user = member.user;
+
+                    const name =
+                      user?.name || user?.username || user?.email || "User";
+
+                    return (
+                      <div
+                        key={user?._id || member._id}
+                        className="group-member-item"
+                      >
+                        {/* AVATAR */}
+
+                        <div className="conversation-avatar">
+                          {user?.avatar ? (
+                            <img src={getAvatarUrl(user.avatar)} alt={name} />
+                          ) : (
+                            initials(name)
+                          )}
+                        </div>
+
+                        {/* USER INFO */}
+
+                        <div className="group-member-info">
+                          <strong>{name}</strong>
+
+                          <span>@{user?.username || "user"}</span>
+                        </div>
+
+                        {/* ROLE */}
+
+                        <span
+                          className={`group-member-role ${
+                            member.role === "admin" ? "admin" : ""
+                          }`}
+                        >
+                          {member.role === "admin" ? "Admin" : "Member"}
+                        </span>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p>No members found.</p>
+                )}
+              </div>
+
+              {/* ==============================
+          SEARCH USERS
+      ============================== */}
+
+              <div className="add-members-section">
+                <h3>Add Members</h3>
+
+                <input
+                  type="text"
+                  placeholder="Search users..."
+                  value={userSearch}
+                  onChange={(event) => handleSearchUsers(event.target.value)}
+                />
+
+                <div className="group-search-results">
+                  {searchResults.map((user) => {
+                    // Check if already a member
+                    const alreadyMember = selectedGroup.members?.some(
+                      (member) =>
+                        String(member.user?._id || member.user) ===
+                        String(user._id),
+                    );
+
+                    return (
+                      <div key={user._id} className="group-user-result">
+                        <div className="conversation-avatar">
+                          {user.avatar ? (
+                            <img
+                              src={getAvatarUrl(user.avatar)}
+                              alt={user.name}
+                            />
+                          ) : (
+                            initials(user.name || user.username)
+                          )}
+                        </div>
+
+                        <div>
+                          <strong>{user.name || user.username}</strong>
+
+                          <span>@{user.username}</span>
+                        </div>
+
+                        {alreadyMember ? (
+                          <span className="already-member">Already added</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleAddMember(user._id)}
+                            disabled={addingMember}
+                          >
+                            {addingMember ? "Adding..." : "Add"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {chatType === "group" && selectedGroup ? (
+          <div className="group-chat">
+            {/* HEADER */}
+
+            <div className="chat-header">
+              <div className="conversation-avatar">
+                {selectedGroup.avatar ? (
+                  <img
+                    src={getAvatarUrl(selectedGroup.avatar)}
+                    alt={selectedGroup.name}
+                  />
+                ) : (
+                  "👥"
+                )}
+              </div>
+
+              <div>
+                <strong>{selectedGroup.name}</strong>
+
+                <span>{selectedGroup.members?.length || 0} members</span>
+              </div>
+            </div>
+
+            {/* MESSAGES */}
+
+            <div className="messages-container">
+              {groupMessages.map((message) => {
+                const mine =
+                  String(message.sender?._id) === String(currentUserId);
+
+                return (
+                  <div
+                    key={message._id}
+                    className={mine ? "message mine" : "message"}
+                  >
+                    {!mine && (
+                      <strong>
+                        {message.sender?.name || message.sender?.username}
+                      </strong>
+                    )}
+
+                    <div className="message-text">{message.text}</div>
+
+                    <span className="message-time">
+                      {formatTime(message.createdAt)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* INPUT */}
+
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault();
+
+                if (!groupMessageText.trim()) {
+                  return;
+                }
+
+                try {
+                  const message = await sendGroupMessage(
+                    selectedGroup._id,
+                    groupMessageText,
+                  );
+
+                  setGroupMessages((previous) => [...previous, message]);
+
+                  setGroupMessageText("");
+                } catch (error) {
+                  console.error("SEND GROUP MESSAGE ERROR:", error);
+                }
+              }}
+            >
+              <input
+                type="text"
+                value={groupMessageText}
+                onChange={(event) => setGroupMessageText(event.target.value)}
+                placeholder="Type a message..."
+              />
+
+              <button type="submit">Send</button>
+            </form>
+          </div>
+        ) : (
+          // YOUR EXISTING PRIVATE CHAT
+          <YourExistingPrivateChat
+            messages={messages}
+            messageText={messageText}
+            setMessageText={setMessageText}
+            handleSendMessage={handleSendGroupMessage}
+          />
+        )}
 
         {/* ==================================
             INPUT

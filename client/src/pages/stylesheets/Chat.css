@@ -2467,3 +2467,1144 @@ input:focus-visible {
   width: 11px;
   background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 11' fill='none'><path d='M9.5 0.5L2.5 7.5L-0.5 4.5' stroke='%238696a0' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/></svg>");
 }
+
+/* GROUPS CSS */
+/* ==========================================
+   CREATE GROUP MODAL
+   ========================================== */
+
+.create-group-modal {
+  position: fixed;
+  inset: 0;
+
+  z-index: 1000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background-color: rgba(0, 0, 0, 0.75);
+
+  padding: 20px;
+
+  backdrop-filter: blur(6px);
+
+  animation: createGroupFadeIn 0.2s ease-out;
+}
+
+@keyframes createGroupFadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* ==========================================
+   MODAL BOX
+   ========================================== */
+
+.create-group-box {
+  width: 100%;
+  max-width: 400px;
+
+  background-color: var(--bg-secondary);
+
+  border: 1px solid var(--border-color);
+
+  border-radius: 16px;
+
+  padding: 28px 26px;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 16px;
+
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.6);
+
+  animation: createGroupSlideUp 0.25s ease-out;
+}
+
+@keyframes createGroupSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==========================================
+   MODAL TITLE
+   ========================================== */
+
+.create-group-box h2 {
+  color: var(--text-primary);
+
+  font-size: 20px;
+  font-weight: 600;
+
+  margin-bottom: 4px;
+}
+
+/* ==========================================
+   GROUP NAME INPUT
+   ========================================== */
+
+.create-group-box input[type="text"] {
+  width: 100%;
+  height: 48px;
+
+  background-color: var(--bg-tertiary);
+
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+
+  color: var(--text-primary);
+
+  padding: 0 16px;
+
+  font-size: 15px;
+
+  outline: none;
+
+  transition: border-color 0.2s ease;
+}
+
+.create-group-box input[type="text"]::placeholder {
+  color: var(--text-muted);
+}
+
+.create-group-box input[type="text"]:focus {
+  border-color: var(--text-muted);
+}
+
+/* ==========================================
+   MODAL BUTTONS ROW
+   ========================================== */
+
+.create-group-box button {
+  height: 46px;
+
+  border: none;
+  border-radius: 10px;
+
+  font-size: 15px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease,
+    background 0.2s ease;
+}
+
+.create-group-box button:active {
+  transform: scale(0.97);
+}
+
+/* Cancel button = 1st button */
+.create-group-box button:nth-of-type(1) {
+  background-color: var(--bg-tertiary);
+
+  border: 1px solid var(--border-color);
+
+  color: var(--text-primary);
+}
+
+.create-group-box button:nth-of-type(1):hover {
+  background-color: var(--bg-hover);
+
+  border-color: var(--text-muted);
+}
+
+/* Create Group button = 2nd button */
+.create-group-box button:nth-of-type(2) {
+  background-color: #005c4b;
+
+  color: #ffffff;
+}
+
+.create-group-box button:nth-of-type(2):hover {
+  background-color: #046a58;
+}
+
+/* Buttons side by side on larger screens */
+@media (min-width: 420px) {
+  .create-group-box {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 12px;
+  }
+
+  .create-group-box h2 {
+    grid-column: 1 / -1;
+  }
+
+  .create-group-box input[type="text"] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ==========================================
+   RESPONSIVE — TABLET
+   ========================================== */
+
+@media (max-width: 768px) {
+  .create-group-box {
+    max-width: 360px;
+
+    padding: 24px 20px;
+  }
+
+  .create-group-box h2 {
+    font-size: 18px;
+  }
+}
+
+/* ==========================================
+   RESPONSIVE — MOBILE
+   ========================================== */
+
+@media (max-width: 480px) {
+  .create-group-modal {
+    padding: 0;
+
+    align-items: flex-end;
+  }
+
+  .create-group-box {
+    max-width: 100%;
+
+    width: 100%;
+
+    border-radius: 20px 20px 0 0;
+
+    padding: 24px 20px 28px;
+
+    animation: createGroupSlideUpMobile 0.25s ease-out;
+  }
+
+  @keyframes createGroupSlideUpMobile {
+    from {
+      opacity: 0;
+      transform: translateY(100%);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* stack buttons full width on very small screens */
+  .create-group-box {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .create-group-box input[type="text"] {
+    order: 1;
+  }
+
+  .create-group-box button:nth-of-type(2) {
+    order: 2;
+  }
+
+  .create-group-box button:nth-of-type(1) {
+    order: 3;
+  }
+}
+
+/* ==========================================
+   VERY SMALL PHONES
+   ========================================== */
+
+@media (max-width: 360px) {
+  .create-group-box {
+    padding: 20px 16px 24px;
+  }
+
+  .create-group-box h2 {
+    font-size: 17px;
+  }
+
+  .create-group-box input[type="text"],
+  .create-group-box button {
+    height: 44px;
+    font-size: 14px;
+  }
+}
+
+/* ==========================================
+   GROUP DESCRIPTION TEXTAREA
+   ========================================== */
+
+.create-group-box textarea {
+  width: 100%;
+  min-height: 90px;
+  max-height: 160px;
+
+  background-color: var(--bg-tertiary);
+
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+
+  color: var(--text-primary);
+
+  padding: 12px 16px;
+
+  font-size: 14.5px;
+  line-height: 1.5;
+
+  font-family: inherit;
+
+  resize: vertical;
+
+  outline: none;
+
+  transition: border-color 0.2s ease;
+}
+
+.create-group-box textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.create-group-box textarea:focus {
+  border-color: var(--text-muted);
+}
+
+/* keep full width even inside the 2-column grid layout */
+.create-group-box textarea {
+  grid-column: 1 / -1;
+}
+
+/* ==========================================
+   RESPONSIVE
+   ========================================== */
+
+@media (max-width: 768px) {
+  .create-group-box textarea {
+    min-height: 80px;
+
+    font-size: 14px;
+
+    padding: 10px 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .create-group-box textarea {
+    min-height: 70px;
+
+    max-height: 130px;
+  }
+}
+
+/* Add members styling */
+/* ==========================================
+   GROUP MEMBERS MODAL (Add Members)
+   ========================================== */
+
+.group-members-modal {
+  position: fixed;
+  inset: 0;
+
+  z-index: 1000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background-color: rgba(0, 0, 0, 0.75);
+
+  padding: 20px;
+
+  backdrop-filter: blur(6px);
+
+  animation: createGroupFadeIn 0.2s ease-out;
+}
+
+/* ==========================================
+   MODAL BOX
+   ========================================== */
+
+.group-members-box {
+  width: 100%;
+  max-width: 420px;
+
+  max-height: 80vh;
+
+  background-color: var(--bg-secondary);
+
+  border: 1px solid var(--border-color);
+
+  border-radius: 16px;
+
+  padding: 20px 20px 24px;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 14px;
+
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.6);
+
+  animation: createGroupSlideUp 0.25s ease-out;
+
+  overflow: hidden;
+}
+
+/* ==========================================
+   HEADER
+   ========================================== */
+
+.group-members-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.group-members-header h2 {
+  color: var(--text-primary);
+
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.group-members-header button {
+  width: 30px;
+  height: 30px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border: none;
+  border-radius: 50%;
+
+  background-color: var(--bg-tertiary);
+  color: var(--text-secondary);
+
+  font-size: 20px;
+  line-height: 1;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.group-members-header button:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* ==========================================
+   SEARCH INPUT
+   ========================================== */
+
+.group-members-box > input[type="text"] {
+  width: 100%;
+  height: 46px;
+
+  background-color: var(--bg-tertiary);
+
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+
+  color: var(--text-primary);
+
+  padding: 0 16px;
+
+  font-size: 14.5px;
+
+  outline: none;
+
+  transition: border-color 0.2s ease;
+
+  flex-shrink: 0;
+}
+
+.group-members-box > input[type="text"]::placeholder {
+  color: var(--text-muted);
+}
+
+.group-members-box > input[type="text"]:focus {
+  border-color: var(--text-muted);
+}
+
+/* ==========================================
+   SEARCH RESULTS LIST
+   ========================================== */
+
+.group-search-results {
+  display: flex;
+  flex-direction: column;
+
+  gap: 4px;
+
+  overflow-y: auto;
+
+  min-height: 60px;
+  max-height: 340px;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+
+.group-search-results::-webkit-scrollbar {
+  width: 5px;
+}
+
+.group-search-results::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.group-search-results::-webkit-scrollbar-thumb {
+  background-color: var(--border-color);
+  border-radius: 3px;
+}
+
+/* ==========================================
+   USER RESULT ROW
+   ========================================== */
+
+.group-user-result {
+  display: flex;
+  align-items: center;
+
+  gap: 12px;
+
+  padding: 10px 8px;
+
+  border-radius: 10px;
+
+  transition: background 0.2s ease;
+}
+
+.group-user-result:hover {
+  background-color: var(--bg-hover);
+}
+
+.group-user-result .conversation-avatar {
+  width: 42px;
+  height: 42px;
+
+  flex-shrink: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 50%;
+
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+
+  font-weight: 600;
+  font-size: 14px;
+
+  color: var(--text-primary);
+
+  overflow: hidden;
+}
+
+.group-user-result .conversation-avatar img {
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+}
+
+/* name + username block */
+.group-user-result > div:nth-of-type(2) {
+  display: flex;
+  flex-direction: column;
+
+  gap: 1px;
+
+  min-width: 0;
+
+  flex: 1;
+}
+
+.group-user-result strong {
+  color: var(--text-primary);
+
+  font-size: 14.5px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-user-result span {
+  color: var(--text-muted);
+
+  font-size: 12.5px;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================
+   ADD BUTTON
+   ========================================== */
+
+.group-user-result button {
+  flex-shrink: 0;
+
+  height: 34px;
+
+  padding: 0 16px;
+
+  border: none;
+  border-radius: 8px;
+
+  background-color: #005c4b;
+  color: #ffffff;
+
+  font-size: 13px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.group-user-result button:hover:not(:disabled) {
+  background-color: #046a58;
+}
+
+.group-user-result button:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.group-user-result button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   RESPONSIVE — TABLET
+   ========================================== */
+
+@media (max-width: 768px) {
+  .group-members-box {
+    max-width: 380px;
+
+    max-height: 75vh;
+
+    padding: 18px 16px 20px;
+  }
+
+  .group-members-header h2 {
+    font-size: 17px;
+  }
+}
+
+/* ==========================================
+   RESPONSIVE — MOBILE
+   ========================================== */
+
+@media (max-width: 480px) {
+  .group-members-modal {
+    padding: 0;
+
+    align-items: flex-end;
+  }
+
+  .group-members-box {
+    max-width: 100%;
+    width: 100%;
+
+    max-height: 85vh;
+
+    border-radius: 20px 20px 0 0;
+
+    padding: 16px 14px 20px;
+
+    animation: createGroupSlideUpMobile 0.25s ease-out;
+  }
+
+  .group-user-result .conversation-avatar {
+    width: 38px;
+    height: 38px;
+
+    font-size: 13px;
+  }
+
+  .group-user-result strong {
+    font-size: 14px;
+  }
+
+  .group-user-result span {
+    font-size: 12px;
+  }
+
+  .group-user-result button {
+    height: 32px;
+
+    padding: 0 12px;
+
+    font-size: 12.5px;
+  }
+}
+
+/* ==========================================
+   VERY SMALL PHONES
+   ========================================== */
+
+@media (max-width: 360px) {
+  .group-members-header h2 {
+    font-size: 16px;
+  }
+
+  .group-user-result {
+    gap: 8px;
+
+    padding: 8px 6px;
+  }
+
+  .group-user-result button {
+    padding: 0 10px;
+
+    font-size: 12px;
+  }
+}
+
+/* ==========================================
+   GROUP MEMBERS MODAL — HEADER (updated)
+   ========================================== */
+
+.group-members-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+
+  flex-shrink: 0;
+}
+
+.group-members-header > div:first-child {
+  display: flex;
+  flex-direction: column;
+
+  gap: 3px;
+
+  min-width: 0;
+}
+
+.group-members-header h2 {
+  color: var(--text-primary);
+
+  font-size: 18px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-members-header > div:first-child span {
+  color: var(--text-muted);
+
+  font-size: 12.5px;
+}
+
+/* close button stays the same as before */
+.group-members-header button {
+  width: 30px;
+  height: 30px;
+
+  flex-shrink: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border: none;
+  border-radius: 50%;
+
+  background-color: var(--bg-tertiary);
+  color: var(--text-secondary);
+
+  font-size: 20px;
+  line-height: 1;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.group-members-header button:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* ==========================================
+   MODAL BOX — allow internal scroll
+   ========================================== */
+
+.group-members-box {
+  width: 100%;
+  max-width: 420px;
+
+  max-height: 82vh;
+
+  background-color: var(--bg-secondary);
+
+  border: 1px solid var(--border-color);
+
+  border-radius: 16px;
+
+  padding: 20px 20px 22px;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 16px;
+
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.6);
+
+  animation: createGroupSlideUp 0.25s ease-out;
+
+  overflow-y: auto;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+
+.group-members-box::-webkit-scrollbar {
+  width: 5px;
+}
+
+.group-members-box::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.group-members-box::-webkit-scrollbar-thumb {
+  background-color: var(--border-color);
+  border-radius: 3px;
+}
+
+/* ==========================================
+   SECTION HEADINGS (Members / Add Members)
+   ========================================== */
+
+.current-group-members h3,
+.add-members-section h3 {
+  color: var(--text-secondary);
+
+  font-size: 12.5px;
+  font-weight: 600;
+
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+
+  margin-bottom: 10px;
+}
+
+.current-group-members,
+.add-members-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.current-group-members p {
+  color: var(--text-muted);
+
+  font-size: 13px;
+
+  padding: 8px 0;
+}
+
+/* ==========================================
+   CURRENT MEMBERS LIST
+   ========================================== */
+
+.current-group-members {
+  max-height: 220px;
+
+  overflow-y: auto;
+
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+
+.current-group-members::-webkit-scrollbar {
+  width: 5px;
+}
+
+.current-group-members::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.current-group-members::-webkit-scrollbar-thumb {
+  background-color: var(--border-color);
+  border-radius: 3px;
+}
+
+.group-member-item {
+  display: flex;
+  align-items: center;
+
+  gap: 12px;
+
+  padding: 9px 8px;
+
+  border-radius: 10px;
+
+  transition: background 0.2s ease;
+}
+
+.group-member-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.group-member-item .conversation-avatar {
+  width: 40px;
+  height: 40px;
+
+  flex-shrink: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 50%;
+
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+
+  font-weight: 600;
+  font-size: 13px;
+
+  color: var(--text-primary);
+
+  overflow: hidden;
+}
+
+.group-member-item .conversation-avatar img {
+  width: 100%;
+  height: 100%;
+
+  object-fit: cover;
+}
+
+.group-member-info {
+  display: flex;
+  flex-direction: column;
+
+  gap: 1px;
+
+  min-width: 0;
+
+  flex: 1;
+}
+
+.group-member-info strong {
+  color: var(--text-primary);
+
+  font-size: 14px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.group-member-info span {
+  color: var(--text-muted);
+
+  font-size: 12px;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ==========================================
+   MEMBER ROLE BADGE
+   ========================================== */
+
+.group-member-role {
+  flex-shrink: 0;
+
+  padding: 4px 10px;
+
+  border-radius: 20px;
+
+  font-size: 11px;
+  font-weight: 600;
+
+  color: var(--text-muted);
+
+  background-color: var(--bg-tertiary);
+
+  border: 1px solid var(--border-color);
+
+  white-space: nowrap;
+}
+
+.group-member-role.admin {
+  color: #005c4b;
+
+  background-color: rgba(0, 92, 75, 0.15);
+
+  border-color: rgba(0, 92, 75, 0.4);
+}
+
+/* ==========================================
+   ADD MEMBERS SECTION
+   ========================================== */
+
+.add-members-section {
+  border-top: 1px solid var(--border-color);
+
+  padding-top: 14px;
+
+  gap: 12px;
+}
+
+.add-members-section > input[type="text"] {
+  width: 100%;
+  height: 44px;
+
+  background-color: var(--bg-tertiary);
+
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+
+  color: var(--text-primary);
+
+  padding: 0 16px;
+
+  font-size: 14.5px;
+
+  outline: none;
+
+  transition: border-color 0.2s ease;
+}
+
+.add-members-section > input[type="text"]::placeholder {
+  color: var(--text-muted);
+}
+
+.add-members-section > input[type="text"]:focus {
+  border-color: var(--text-muted);
+}
+
+/* ==========================================
+   "ALREADY ADDED" LABEL
+   ========================================== */
+
+.already-member {
+  flex-shrink: 0;
+
+  padding: 0 12px;
+
+  height: 32px;
+
+  display: flex;
+  align-items: center;
+
+  font-size: 12px;
+  font-weight: 500;
+
+  color: var(--text-muted);
+
+  white-space: nowrap;
+}
+
+/* ==========================================
+   RESPONSIVE — TABLET
+   ========================================== */
+
+@media (max-width: 768px) {
+  .current-group-members {
+    max-height: 180px;
+  }
+
+  .group-member-item .conversation-avatar {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+/* ==========================================
+   RESPONSIVE — MOBILE
+   ========================================== */
+
+@media (max-width: 480px) {
+  .group-members-header h2 {
+    font-size: 16px;
+  }
+
+  .group-members-header > div:first-child span {
+    font-size: 11.5px;
+  }
+
+  .current-group-members {
+    max-height: 160px;
+  }
+
+  .group-member-item {
+    gap: 10px;
+    padding: 8px 6px;
+  }
+
+  .group-member-item .conversation-avatar {
+    width: 36px;
+    height: 36px;
+
+    font-size: 12px;
+  }
+
+  .group-member-info strong {
+    font-size: 13.5px;
+  }
+
+  .group-member-info span {
+    font-size: 11px;
+  }
+
+  .group-member-role {
+    font-size: 10px;
+
+    padding: 3px 8px;
+  }
+
+  .already-member {
+    font-size: 11px;
+  }
+}
+
+/* ==========================================
+   VERY SMALL PHONES
+   ========================================== */
+
+@media (max-width: 360px) {
+  .current-group-members {
+    max-height: 140px;
+  }
+
+  .group-member-role {
+    display: none; /* hide role badge on very tight screens, avatar+name+add still fit */
+  }
+}

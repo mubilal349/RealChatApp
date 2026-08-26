@@ -5,6 +5,8 @@ import {
 } from "../services/messageService";
 import "./ChatSidebar.css";
 
+import { getGroups } from "../services/groupService";
+
 const API_URL = "http://localhost:8000/api";
 const SERVER_URL = "http://localhost:8000";
 
@@ -62,6 +64,8 @@ export default function ChatSidebar({
   onCloseSidebar,
   onSelectChat,
   onNewChat,
+  onSelectGroup,
+  onNewGroup,
   onLogout,
 }) {
   // ==========================================
@@ -113,6 +117,13 @@ export default function ChatSidebar({
   const [settingsError, setSettingsError] = useState("");
 
   // ==========================================
+  // GROUP
+  // ==========================================
+
+  const [groups, setGroups] = useState([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+
+  // ==========================================
   // GET USER FROM CONVERSATION
   // ==========================================
 
@@ -123,6 +134,40 @@ export default function ChatSidebar({
       conversation?.otherUser ||
       null
     );
+  };
+
+  // ==========================================
+  // GROUP EFFECT
+  // ==========================================
+
+  useEffect(() => {
+    loadGroups();
+  }, []);
+
+  const loadGroups = async () => {
+    try {
+      setGroupsLoading(true);
+
+      const response = await getGroups();
+
+      console.log("GROUP API RESPONSE:", response);
+
+      // If getGroups() returns response.data
+      if (Array.isArray(response)) {
+        setGroups(response);
+      }
+      // If getGroups() returns { success, data }
+      else if (Array.isArray(response?.data)) {
+        setGroups(response.data);
+      } else {
+        setGroups([]);
+      }
+    } catch (error) {
+      console.error("Failed to load groups:", error);
+      setGroups([]);
+    } finally {
+      setGroupsLoading(false);
+    }
   };
 
   // ==========================================
@@ -1040,6 +1085,69 @@ export default function ChatSidebar({
             })}
           </div>
         )}
+
+        {/* ==========================================
+    GROUPS
+========================================== */}
+
+        <div className="sidebar-groups">
+          <div className="sidebar-section-header">
+            <h3>Groups</h3>
+
+            <button
+              type="button"
+              onClick={() => {
+                console.log("CREATE GROUP BUTTON CLICKED");
+
+                if (onNewGroup) {
+                  onNewGroup();
+                } else {
+                  console.error("onNewGroup is not provided by Chat.jsx");
+                }
+              }}
+              title="Create group"
+            >
+              +
+            </button>
+          </div>
+
+          {groupsLoading && (
+            <div className="sidebar-state">Loading groups...</div>
+          )}
+
+          {!groupsLoading && groups.length === 0 && (
+            <div className="sidebar-state">
+              <p>No groups yet</p>
+            </div>
+          )}
+
+          {!groupsLoading && groups.length > 0 && (
+            <div className="group-list">
+              {groups.map((group) => (
+                <button
+                  key={group._id}
+                  type="button"
+                  className="group-item"
+                  onClick={() => onSelectGroup(group)}
+                >
+                  <div className="group-avatar">
+                    {group.avatar ? (
+                      <img src={getAvatarUrl(group.avatar)} alt={group.name} />
+                    ) : (
+                      "👥"
+                    )}
+                  </div>
+
+                  <div className="group-info">
+                    <strong>{group.name}</strong>
+
+                    <span>{group.members?.length || 0} members</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* ==========================================

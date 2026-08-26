@@ -9,6 +9,8 @@ import authRoutes from "./routes/authRoutes.js";
 import messageRoutes from "./routes/messageRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import conversationRoutes from "./routes/conversationRoutes.js";
+import groupRoutes from "./routes/groupRoutes.js";
+import groupMessageRoutes from "./routes/groupMessageRoutes.js";
 
 import connectDB from "./config/db.js";
 import { initializeSocket } from "./socket/socket.js";
@@ -54,6 +56,9 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/users", userRoutes);
 
 app.use("/api/conversations", conversationRoutes);
+app.use("/api/groups", groupRoutes);
+
+app.use("/api/groups", groupMessageRoutes);
 
 // ==========================================
 // HEALTH CHECK
