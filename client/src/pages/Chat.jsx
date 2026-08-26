@@ -1896,6 +1896,39 @@ export default function Chat() {
   }, [currentUserId, activeId]);
 
   // ========================================
+  // MESSAGE SEEN
+  // ========================================
+
+  useEffect(() => {
+    const handleMessagesRead = ({ messageIds = [] }) => {
+      console.log("🔵 Messages read:", messageIds);
+
+      setMessages((previousMessages) =>
+        previousMessages.map((message) => {
+          const wasRead = messageIds.some(
+            (id) => String(id) === String(message._id),
+          );
+
+          if (!wasRead) {
+            return message;
+          }
+
+          return {
+            ...message,
+            seen: true,
+          };
+        }),
+      );
+    };
+
+    socket.on("messages-read", handleMessagesRead);
+
+    return () => {
+      socket.off("messages-read", handleMessagesRead);
+    };
+  }, []);
+
+  // ========================================
   // BROWSER NOTIFICATION PERMISSION
   // ========================================
 
@@ -2806,6 +2839,14 @@ export default function Chat() {
 
                           <span className="message-time">
                             {formatTime(message.createdAt)}
+
+                            {mine && (
+                              <span
+                                className={`message-ticks ${message.seen ? "read" : ""}`}
+                              >
+                                ✓✓
+                              </span>
+                            )}
                           </span>
                         </div>
                       </div>
@@ -2841,6 +2882,14 @@ export default function Chat() {
 
                         <span className="message-time">
                           {formatTime(message.createdAt)}
+
+                          {mine && (
+                            <span
+                              className={`message-ticks ${message.seen ? "read" : ""}`}
+                            >
+                              ✓✓
+                            </span>
+                          )}
                         </span>
                       </div>
                     )}

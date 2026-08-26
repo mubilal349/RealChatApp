@@ -22,7 +22,7 @@ export const getConversations = async (req, res) => {
 
     for (const conversation of conversations) {
       // --------------------------------------
-      // Find the other user
+      // Find other user
       // --------------------------------------
 
       const otherUser = conversation.participants.find(
@@ -75,6 +75,7 @@ export const getConversations = async (req, res) => {
 
       result.push({
         conversationId: conversation._id,
+
         user: otherUser,
 
         lastMessage: lastMessageText,
@@ -110,6 +111,10 @@ export const getMessages = async (req, res) => {
     const currentUserId = req.user._id;
     const { userId } = req.params;
 
+    // --------------------------------------
+    // Find conversation
+    // --------------------------------------
+
     const conversation = await Conversation.findOne({
       participants: {
         $all: [currentUserId, userId],
@@ -117,7 +122,7 @@ export const getMessages = async (req, res) => {
     });
 
     // --------------------------------------
-    // No conversation yet
+    // No conversation
     // --------------------------------------
 
     if (!conversation) {
@@ -242,10 +247,16 @@ export const sendMessage = async (req, res) => {
 
     const message = await Message.create({
       conversationId,
+
       sender,
+
       receiver,
+
       text: text.trim(),
+
       messageType,
+
+      // Message is unread when created
       seen: false,
     });
 
@@ -266,7 +277,7 @@ export const sendMessage = async (req, res) => {
       .populate("receiver", "name username email avatar");
 
     // ==========================================
-    // REAL-TIME SOCKET MESSAGE
+    // REAL-TIME SOCKET
     // ==========================================
 
     const io = req.app.get("io");
@@ -332,11 +343,10 @@ export const deleteMessage = async (req, res) => {
   try {
     console.log("========== DELETE MESSAGE ==========");
 
-    console.log("Message ID:", req.params.messageId);
-
-    console.log("Authenticated user:", req.user);
-
     const { messageId } = req.params;
+
+    console.log("Message ID:", messageId);
+    console.log("Authenticated user:", req.user);
 
     // --------------------------------------
     // Validate message ID
@@ -350,7 +360,7 @@ export const deleteMessage = async (req, res) => {
     }
 
     // --------------------------------------
-    // Get logged-in user ID
+    // Get current user
     // --------------------------------------
 
     const currentUserId = req.user?.userId || req.user?.id || req.user?._id;
@@ -385,11 +395,10 @@ export const deleteMessage = async (req, res) => {
       message.sender?._id || message.sender?.id || message.sender;
 
     console.log("Sender ID:", senderId);
-
     console.log("Current User ID:", currentUserId);
 
     // --------------------------------------
-    // ONLY MESSAGE OWNER CAN DELETE
+    // Only sender can delete
     // --------------------------------------
 
     if (String(senderId) !== String(currentUserId)) {
@@ -426,32 +435,56 @@ export const deleteMessage = async (req, res) => {
 // ==========================================
 // MARK MESSAGES AS READ
 // ==========================================
+//
+// This is the important part for WhatsApp-style
+// double blue ticks.
+//
+// Receiver calls this endpoint when they open
+// the conversation.
+//
+// Example:
+//
+// PUT /api/messages/read/:userId
+//
+// Current user = receiver
+// userId       = sender
+//
+// ==========================================
 
 export const markMessagesAsRead = async (req, res) => {
   try {
     const currentUserId = req.user._id;
+    const senderId = req.params.userId;
 
-    const { userId } = req.params;
+    console.log("=================================");
+    console.log("👁️ MARK MESSAGES AS READ");
+    console.log("Receiver:", currentUserId.toString());
+    console.log("Sender:", senderId.toString());
 
-    const conversation = await Conversation.findOne({
-      participants: {
-        $all: [currentUserId, userId],
-      },
+    // Find unread messages sent by the other user
+    // to the currently logged-in user.
+    const messages = await Message.find({
+      sender: senderId,
+      receiver: currentUserId,
+      seen: false,
     });
 
-    if (!conversation) {
+    if (messages.length === 0) {
+      console.log("ℹ️ No unread messages found");
+
       return res.status(200).json({
         success: true,
-        message: "No conversation found",
+        messageIds: [],
       });
     }
 
+    const messageIds = messages.map((message) => String(message._id));
+
+    // Mark them as seen
     await Message.updateMany(
       {
-        conversationId: conversation._id,
-
+        sender: senderId,
         receiver: currentUserId,
-
         seen: false,
       },
       {
@@ -461,12 +494,36 @@ export const markMessagesAsRead = async (req, res) => {
       },
     );
 
+    console.log("✅ Messages marked as seen:", messageIds);
+
+    // ==========================================
+    // NOTIFY ORIGINAL SENDER
+    // ==========================================
+
+    const io = req.app.get("io");
+
+    const senderSocketId = getReceiverSocketId(senderId);
+
+    console.log("Sender socket:", senderSocketId);
+
+    if (io && senderSocketId) {
+      io.to(senderSocketId).emit("messages-read", {
+        messageIds,
+      });
+
+      console.log("🔵 READ RECEIPT SENT TO SENDER");
+    } else {
+      console.log("⚠️ Sender is offline or socket not registered");
+    }
+
+    console.log("=================================");
+
     return res.status(200).json({
       success: true,
-      message: "Messages marked as read",
+      messageIds,
     });
   } catch (error) {
-    console.error("Mark messages read error:", error);
+    console.error("Mark messages as read error:", error);
 
     return res.status(500).json({
       success: false,
@@ -572,6 +629,7 @@ export const sendVoiceMessage = async (req, res) => {
 
       audioDuration: Number(audioDuration) || 0,
 
+      // Voice message also starts unread
       seen: false,
     });
 
@@ -600,13 +658,9 @@ export const sendVoiceMessage = async (req, res) => {
     const receiverSocketId = getReceiverSocketId(receiver);
 
     console.log("=================================");
-
     console.log("🎤 REAL-TIME VOICE MESSAGE");
-
     console.log("Sender:", req.user._id.toString());
-
     console.log("Receiver:", receiver.toString());
-
     console.log("Receiver socket:", receiverSocketId);
 
     if (io && receiverSocketId) {
