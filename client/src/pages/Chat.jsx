@@ -55,6 +55,22 @@ function normalizeMessages(data) {
   return [];
 }
 
+function getMessagePreview(message, messageType = "text") {
+  if (messageType === "voice") {
+    return "🎤 Voice message";
+  }
+
+  if (messageType === "video") {
+    return "🎥 Video message";
+  }
+
+  if (messageType === "file") {
+    return "📄 Document";
+  }
+
+  return message || "New message";
+}
+
 // ==========================================
 // AUDIO URL
 // ==========================================
@@ -84,11 +100,17 @@ const getAudioUrl = (audioUrl) => {
 const getAvatarUrl = (avatar) => {
   if (!avatar) return "";
 
-  if (avatar.startsWith("http://") || avatar.startsWith("https://")) {
+  if (
+    avatar.startsWith("http://") ||
+    avatar.startsWith("https://") ||
+    avatar.startsWith("blob:")
+  ) {
     return avatar;
   }
 
-  return `http://localhost:8000${avatar}`;
+  const normalizedAvatar = avatar.startsWith("/") ? avatar : `/${avatar}`;
+
+  return `http://localhost:8000${normalizedAvatar}`;
 };
 
 // ==========================================
@@ -113,6 +135,13 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
 
   const [error, setError] = useState("");
+
+  // ========================================
+  // MESSAGE NOTIFICATION
+  // ========================================
+
+  const [notifications, setNotifications] = useState([]);
+  const [notificationCount, setNotificationCount] = useState(0);
 
   // ========================================
   // MOBILE SIDEBAR
@@ -162,8 +191,6 @@ export default function Chat() {
 
   const listEndRef = useRef(null);
 
-  // IMPORTANT:
-  // ICE candidates can arrive before remote description.
   const pendingIceCandidatesRef = useRef([]);
 
   // ========================================
@@ -187,6 +214,52 @@ export default function Chat() {
 
   const currentUser = getCurrentUser();
   const currentUserId = getUserId(currentUser);
+
+  // ========================================
+  // UPDATE CONTACT PREVIEW
+  // ========================================
+
+  const updateContactPreview = (
+    senderId,
+    messageText,
+    messageType = "text",
+    conversationId = null,
+    incrementUnread = false,
+  ) => {
+    const preview = getMessagePreview(messageText, messageType);
+
+    setContacts((previousContacts) => {
+      const senderIdString = String(senderId);
+
+      const exists = previousContacts.some(
+        (contact) => getUserId(contact?.user) === senderIdString,
+      );
+
+      if (!exists) {
+        return previousContacts;
+      }
+
+      return previousContacts.map((contact) => {
+        if (getUserId(contact?.user) !== senderIdString) {
+          return contact;
+        }
+
+        const currentUnread = Number(contact?.unreadCount) || 0;
+
+        return {
+          ...contact,
+
+          conversationId: contact?.conversationId || conversationId,
+
+          lastMessage: preview,
+
+          lastMessageAt: new Date().toISOString(),
+
+          unreadCount: incrementUnread ? currentUnread + 1 : 0,
+        };
+      });
+    });
+  };
 
   // ========================================
   // ACTIVE CONTACT
@@ -457,15 +530,7 @@ export default function Chat() {
         }),
       );
 
-      try {
-        const refreshed = await getConversations();
-
-        if (Array.isArray(refreshed)) {
-          setContacts(refreshed);
-        }
-      } catch (refreshError) {
-        console.error("Conversation refresh error:", refreshError);
-      }
+      console.log("🎤 Voice message sent successfully");
     } catch (error) {
       console.error("❌ VOICE MESSAGE ERROR:", error);
 
@@ -503,6 +568,19 @@ export default function Chat() {
         if (!conversationId) {
           throw new Error("Conversation ID is missing.");
         }
+
+        setContacts((previousContacts) =>
+          previousContacts.map((item) => {
+            if (getUserId(item?.user) === String(activeId)) {
+              return {
+                ...item,
+                conversationId,
+              };
+            }
+
+            return item;
+          }),
+        );
       }
 
       const formData = new FormData();
@@ -523,7 +601,15 @@ export default function Chat() {
         },
       );
 
-      const data = await response.json();
+      const responseText = await response.text();
+
+      let data;
+
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        throw new Error(`Invalid server response: ${responseText}`);
+      }
 
       if (!response.ok) {
         throw new Error(data.message || "Failed to send video");
@@ -531,7 +617,25 @@ export default function Chat() {
 
       const newMessage = data.data;
 
-      setMessages((previousMessages) => [...previousMessages, newMessage]);
+      if (newMessage) {
+        setMessages((previousMessages) => [...previousMessages, newMessage]);
+      }
+
+      setContacts((previousContacts) =>
+        previousContacts.map((item) => {
+          if (getUserId(item?.user) === String(activeId)) {
+            return {
+              ...item,
+              conversationId,
+              lastMessage: "🎥 Video message",
+              lastMessageAt: newMessage?.createdAt || new Date().toISOString(),
+              unreadCount: 0,
+            };
+          }
+
+          return item;
+        }),
+      );
 
       console.log("🎥 Video sent successfully");
     } catch (error) {
@@ -571,6 +675,19 @@ export default function Chat() {
         if (!conversationId) {
           throw new Error("Conversation ID is missing.");
         }
+
+        setContacts((previousContacts) =>
+          previousContacts.map((item) => {
+            if (getUserId(item?.user) === String(activeId)) {
+              return {
+                ...item,
+                conversationId,
+              };
+            }
+
+            return item;
+          }),
+        );
       }
 
       const formData = new FormData();
@@ -591,13 +708,43 @@ export default function Chat() {
         },
       );
 
-      const data = await response.json();
+      const responseText = await response.text();
+
+      let data;
+
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        throw new Error(`Invalid server response: ${responseText}`);
+      }
 
       if (!response.ok) {
         throw new Error(data.message || "Failed to send document");
       }
 
-      setMessages((previousMessages) => [...previousMessages, data.data]);
+      const newMessage = data.data;
+
+      if (newMessage) {
+        setMessages((previousMessages) => [...previousMessages, newMessage]);
+      }
+
+      setContacts((previousContacts) =>
+        previousContacts.map((item) => {
+          if (getUserId(item?.user) === String(activeId)) {
+            return {
+              ...item,
+              conversationId,
+              lastMessage: "📄 Document",
+              lastMessageAt: newMessage?.createdAt || new Date().toISOString(),
+              unreadCount: 0,
+            };
+          }
+
+          return item;
+        }),
+      );
+
+      console.log("📄 Document sent successfully");
     } catch (error) {
       console.error("Document error:", error);
 
@@ -809,7 +956,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // ADD PENDING ICE
+  // FLUSH PENDING ICE
   // ========================================
 
   const flushPendingIceCandidates = async () => {
@@ -924,25 +1071,22 @@ export default function Chat() {
       console.log("================================");
 
       setError("");
+
       setVideoCallPeerId(String(callerId));
+
       setVideoCallStatus("connecting");
 
-      // Check browser support
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error(
           "Camera and microphone access is not supported by this browser.",
         );
       }
 
-      // Check available devices
       const devices = await navigator.mediaDevices.enumerateDevices();
 
       const camera = devices.find((device) => device.kind === "videoinput");
 
       const microphone = devices.find((device) => device.kind === "audioinput");
-
-      console.log("🎥 Camera:", camera);
-      console.log("🎤 Microphone:", microphone);
 
       if (!camera) {
         throw new Error("No camera was detected. Please connect a camera.");
@@ -954,10 +1098,6 @@ export default function Chat() {
         );
       }
 
-      // ==========================================
-      // GET CAMERA + MICROPHONE
-      // ==========================================
-
       let stream;
 
       try {
@@ -967,7 +1107,9 @@ export default function Chat() {
         });
       } catch (mediaError) {
         console.error("❌ getUserMedia FAILED");
+
         console.error("Name:", mediaError.name);
+
         console.error("Message:", mediaError.message);
 
         if (mediaError.name === "NotAllowedError") {
@@ -1005,10 +1147,6 @@ export default function Chat() {
 
       localStreamRef.current = stream;
 
-      // ==========================================
-      // LOCAL VIDEO
-      // ==========================================
-
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
 
@@ -1019,51 +1157,23 @@ export default function Chat() {
         }
       }
 
-      // ==========================================
-      // CREATE PEER CONNECTION
-      // ==========================================
-
       const peerConnection = createVideoPeerConnection(String(callerId));
 
       peerConnectionRef.current = peerConnection;
 
-      // ==========================================
-      // ADD LOCAL TRACKS
-      // ==========================================
-
       stream.getTracks().forEach((track) => {
-        console.log("➕ Adding local track:", track.kind, track.id);
-
         peerConnection.addTrack(track, stream);
       });
-
-      // ==========================================
-      // SET REMOTE OFFER
-      // ==========================================
-
-      console.log("📥 Setting remote offer");
 
       await peerConnection.setRemoteDescription(
         new RTCSessionDescription(offer),
       );
 
-      console.log("✅ Remote offer set");
-
-      // ==========================================
-      // ADD PENDING ICE
-      // ==========================================
-
       await flushPendingIceCandidates();
-
-      // ==========================================
-      // CREATE ANSWER
-      // ==========================================
 
       const answer = await peerConnection.createAnswer();
 
       await peerConnection.setLocalDescription(answer);
-
-      console.log("📤 Sending video call answer");
 
       socket.emit("call-accepted", {
         callerId: String(callerId),
@@ -1072,7 +1182,6 @@ export default function Chat() {
       });
 
       setIncomingVideoCall(null);
-
       setVideoCallStatus("connecting");
 
       console.log("✅ VIDEO CALL ANSWER SENT");
@@ -1210,6 +1319,7 @@ export default function Chat() {
       const { callerId, offer } = incomingCall;
 
       setCallPeerId(String(callerId));
+      setCallStatus("connecting");
 
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
@@ -1248,6 +1358,8 @@ export default function Chat() {
       console.error("Accept call error:", error);
 
       cleanupCall();
+
+      setError(error.message || "Unable to accept voice call.");
     }
   };
 
@@ -1318,10 +1430,6 @@ export default function Chat() {
       endVoiceCall();
     }
 
-    // if (socket.connected) {
-    //   socket.disconnect();
-    // }
-
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("activeChat");
@@ -1378,10 +1486,20 @@ export default function Chat() {
 
       const conversationList = Array.isArray(data) ? data : [];
 
-      setContacts(conversationList);
+      const normalizedContacts = conversationList.map((contact) => ({
+        ...contact,
 
-      if (selectFirst && conversationList.length > 0) {
-        const firstUser = conversationList[0]?.user;
+        unreadCount: Number(contact?.unreadCount) || 0,
+
+        lastMessage: contact?.lastMessage || "",
+
+        lastMessageAt: contact?.lastMessageAt || null,
+      }));
+
+      setContacts(normalizedContacts);
+
+      if (selectFirst && normalizedContacts.length > 0) {
+        const firstUser = normalizedContacts[0]?.user;
 
         const firstUserId = getUserId(firstUser);
 
@@ -1417,6 +1535,23 @@ export default function Chat() {
 
       try {
         await markMessagesAsRead(userId);
+
+        // ==================================
+        // RESET UNREAD COUNT LOCALLY
+        // ==================================
+
+        setContacts((previousContacts) =>
+          previousContacts.map((contact) => {
+            if (getUserId(contact?.user) === String(userId)) {
+              return {
+                ...contact,
+                unreadCount: 0,
+              };
+            }
+
+            return contact;
+          }),
+        );
       } catch (readError) {
         console.error("Mark messages read error:", readError);
       }
@@ -1432,10 +1567,7 @@ export default function Chat() {
   };
 
   // ========================================
-  // SOCKET - ALL CALL SIGNALING
-  // IMPORTANT:
-  // ONLY ONE incoming-call listener
-  // ONLY ONE call-answer listener
+  // SOCKET - CALL SIGNALING
   // ========================================
 
   useEffect(() => {
@@ -1449,10 +1581,6 @@ export default function Chat() {
         console.error("Invalid incoming call payload");
         return;
       }
-
-      // ======================================
-      // VIDEO CALL
-      // ======================================
 
       if (callType === "video") {
         console.log("🎥 INCOMING VIDEO CALL");
@@ -1471,10 +1599,6 @@ export default function Chat() {
 
         return;
       }
-
-      // ======================================
-      // VOICE CALL
-      // ======================================
 
       console.log("📞 INCOMING VOICE CALL");
 
@@ -1529,10 +1653,6 @@ export default function Chat() {
 
         await flushPendingIceCandidates();
 
-        // IMPORTANT:
-        // If this side started a video call,
-        // it is a video call even if the server
-        // does not forward callType.
         if (callType === "video" || videoCallStatus === "calling") {
           console.log("🎥 VIDEO CALL ANSWER ACCEPTED");
 
@@ -1570,14 +1690,15 @@ export default function Chat() {
 
     const handleConnect = () => {
       console.log("=================================");
+
       console.log("🔌 SOCKET CONNECTED");
+
       console.log("Socket ID:", socket.id);
+
       console.log("User ID:", userId);
+
       console.log("=================================");
 
-      // IMPORTANT:
-      // This MUST match the server:
-      // socket.on("user_online", ...)
       socket.emit("user_online", userId);
 
       console.log("📡 USER ONLINE EVENT SENT:", userId);
@@ -1585,7 +1706,6 @@ export default function Chat() {
 
     socket.on("connect", handleConnect);
 
-    // If socket is already connected
     if (socket.connected) {
       handleConnect();
     } else {
@@ -1596,6 +1716,204 @@ export default function Chat() {
       socket.off("connect", handleConnect);
     };
   }, [currentUserId]);
+
+  // ========================================
+  // SOCKET - NEW MESSAGE NOTIFICATION
+  // ========================================
+
+  useEffect(() => {
+    if (!currentUserId) {
+      return;
+    }
+
+    const handleNewMessageNotification = (notification) => {
+      console.log("🔔 NEW MESSAGE NOTIFICATION:", notification);
+
+      if (!notification) {
+        return;
+      }
+
+      const {
+        senderId,
+        senderName,
+        message,
+        text,
+        messageType = "text",
+        conversationId,
+        newMessage,
+      } = notification;
+
+      if (!senderId) {
+        console.warn("Notification has no senderId:", notification);
+        return;
+      }
+
+      const senderIdString = String(senderId);
+
+      const actualMessage =
+        newMessage ||
+        notification.messageData ||
+        notification.data?.message ||
+        null;
+
+      const messageText =
+        text ||
+        (typeof message === "string" ? message : actualMessage?.text) ||
+        "";
+
+      const actualMessageType =
+        actualMessage?.messageType || messageType || "text";
+
+      const preview = getMessagePreview(messageText, actualMessageType);
+
+      const isCurrentChat = senderIdString === String(activeId);
+
+      console.log("📨 Message sender:", senderIdString);
+
+      console.log("💬 Active chat:", activeId);
+
+      console.log("📌 Is current chat:", isCurrentChat);
+
+      // ==========================================
+      // UPDATE CURRENT OPEN CHAT
+      // ==========================================
+
+      if (isCurrentChat && actualMessage && typeof actualMessage === "object") {
+        setMessages((previousMessages) => {
+          const messageId = actualMessage?._id;
+
+          if (
+            messageId &&
+            previousMessages.some(
+              (item) => String(item?._id) === String(messageId),
+            )
+          ) {
+            return previousMessages;
+          }
+
+          return [...previousMessages, actualMessage];
+        });
+
+        // Automatically mark messages
+        // from currently open chat as read.
+        markMessagesAsRead(senderId).catch((readError) => {
+          console.error("Failed to mark incoming message as read:", readError);
+        });
+      }
+
+      // ==========================================
+      // UPDATE SIDEBAR
+      // ==========================================
+
+      setContacts((previousContacts) => {
+        const exists = previousContacts.some(
+          (contact) => getUserId(contact?.user) === senderIdString,
+        );
+
+        if (!exists) {
+          console.warn("Sender not found in contacts:", senderIdString);
+
+          return previousContacts;
+        }
+
+        return previousContacts.map((contact) => {
+          if (getUserId(contact?.user) !== senderIdString) {
+            return contact;
+          }
+
+          const currentUnread = Number(contact?.unreadCount) || 0;
+
+          return {
+            ...contact,
+
+            conversationId: contact?.conversationId || conversationId,
+
+            lastMessage: preview,
+
+            lastMessageAt: actualMessage?.createdAt || new Date().toISOString(),
+
+            unreadCount: isCurrentChat ? 0 : currentUnread + 1,
+          };
+        });
+      });
+
+      // ==========================================
+      // CURRENT CHAT = NO TOAST
+      // ==========================================
+
+      if (isCurrentChat) {
+        return;
+      }
+
+      // ==========================================
+      // CREATE TOAST
+      // ==========================================
+
+      const newNotification = {
+        id: `${Date.now()}-${Math.random()}`,
+        senderId,
+        senderName: senderName || actualMessage?.sender?.name || "Someone",
+        message: messageText || "You have a new message",
+        messageType: actualMessageType,
+        conversationId,
+      };
+
+      setNotifications((previous) => [...previous, newNotification]);
+
+      setNotificationCount((previous) => previous + 1);
+
+      // ==========================================
+      // BROWSER NOTIFICATION
+      // ==========================================
+
+      if (
+        document.hidden &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        new Notification(`New message from ${newNotification.senderName}`, {
+          body: preview,
+          icon: "/favicon.ico",
+        });
+      }
+
+      // ==========================================
+      // REMOVE TOAST
+      // ==========================================
+
+      setTimeout(() => {
+        setNotifications((previous) =>
+          previous.filter((item) => item.id !== newNotification.id),
+        );
+      }, 5000);
+    };
+
+    socket.on("new-message-notification", handleNewMessageNotification);
+
+    return () => {
+      socket.off("new-message-notification", handleNewMessageNotification);
+    };
+  }, [currentUserId, activeId]);
+
+  // ========================================
+  // BROWSER NOTIFICATION PERMISSION
+  // ========================================
+
+  useEffect(() => {
+    if (!("Notification" in window)) {
+      return;
+    }
+
+    if (Notification.permission === "default") {
+      Notification.requestPermission()
+        .then((permission) => {
+          console.log("🔔 Notification permission:", permission);
+        })
+        .catch((error) => {
+          console.error("Notification permission error:", error);
+        });
+    }
+  }, []);
 
   // ========================================
   // SOCKET - ICE CANDIDATE
@@ -1619,7 +1937,6 @@ export default function Chat() {
         return;
       }
 
-      // ICE can arrive before remote description.
       if (!peerConnection.remoteDescription) {
         console.log("🧊 Saving ICE candidate until remote description exists");
 
@@ -1737,7 +2054,36 @@ export default function Chat() {
       return;
     }
 
-    setActiveId(String(userId));
+    const selectedId = String(userId);
+
+    setActiveId(selectedId);
+
+    // ==================================
+    // CLEAR UNREAD COUNT IMMEDIATELY
+    // ==================================
+
+    setContacts((previousContacts) =>
+      previousContacts.map((contact) => {
+        if (getUserId(contact?.user) === selectedId) {
+          return {
+            ...contact,
+            unreadCount: 0,
+          };
+        }
+
+        return contact;
+      }),
+    );
+
+    // ==================================
+    // CLEAR NOTIFICATION TOASTS
+    // ==================================
+
+    setNotifications((previous) =>
+      previous.filter(
+        (notification) => String(notification.senderId) !== selectedId,
+      ),
+    );
 
     setSidebarOpen(false);
     setError("");
@@ -1769,9 +2115,12 @@ export default function Chat() {
       const newContact = {
         conversationId,
         user,
+
         lastMessage: conversation?.lastMessage || "",
+
         lastMessageAt: conversation?.lastMessageAt || null,
-        unreadCount: conversation?.unreadCount || 0,
+
+        unreadCount: 0,
       };
 
       setContacts((previousContacts) => {
@@ -1848,6 +2197,19 @@ export default function Chat() {
         if (!conversationId) {
           throw new Error("Conversation ID is missing");
         }
+
+        setContacts((previousContacts) =>
+          previousContacts.map((item) => {
+            if (getUserId(item?.user) === String(activeId)) {
+              return {
+                ...item,
+                conversationId,
+              };
+            }
+
+            return item;
+          }),
+        );
       }
 
       const response = await sendMessage({
@@ -1883,15 +2245,7 @@ export default function Chat() {
         }),
       );
 
-      try {
-        const refreshed = await getConversations();
-
-        if (Array.isArray(refreshed)) {
-          setContacts(refreshed);
-        }
-      } catch (refreshError) {
-        console.error("Refresh conversations error:", refreshError);
-      }
+      console.log("✅ Text message sent successfully");
     } catch (error) {
       console.error("Send message error:", error);
 
@@ -1951,6 +2305,58 @@ export default function Chat() {
 
   return (
     <div className="chat-screen">
+      {/* ====================================
+          MESSAGE NOTIFICATIONS
+      ==================================== */}
+
+      <div className="message-notifications">
+        {notifications.map((notification) => (
+          <div
+            key={notification.id}
+            className="message-notification"
+            onClick={() => {
+              if (notification.senderId) {
+                selectContact(notification.senderId);
+              }
+
+              setNotifications((previous) =>
+                previous.filter((item) => item.id !== notification.id),
+              );
+            }}
+          >
+            <div className="notification-icon">💬</div>
+
+            <div className="notification-content">
+              <strong>{notification.senderName || "New message"}</strong>
+
+              <span>
+                {notification.messageType === "voice"
+                  ? "🎤 Voice message"
+                  : notification.messageType === "video"
+                    ? "🎥 Video message"
+                    : notification.messageType === "file"
+                      ? "📄 Document"
+                      : notification.message}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="notification-close"
+              onClick={(event) => {
+                event.stopPropagation();
+
+                setNotifications((previous) =>
+                  previous.filter((item) => item.id !== notification.id),
+                );
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+
       {/* ====================================
           SIDEBAR
       ==================================== */}
@@ -2193,16 +2599,12 @@ export default function Chat() {
             </div>
 
             <div className="video-call-container">
-              {/* REMOTE VIDEO */}
-
               <video
                 ref={remoteVideoRef}
                 className="remote-video"
                 autoPlay
                 playsInline
               />
-
-              {/* LOCAL VIDEO */}
 
               <video
                 ref={localVideoRef}
@@ -2212,8 +2614,6 @@ export default function Chat() {
                 playsInline
               />
 
-              {/* WAITING */}
-
               {videoCallStatus === "calling" && (
                 <div className="video-call-waiting">
                   <div className="video-call-spinner">⏳</div>
@@ -2222,8 +2622,6 @@ export default function Chat() {
                 </div>
               )}
             </div>
-
-            {/* VIDEO CONTROLS */}
 
             <div className="video-call-controls">
               <button
@@ -2343,7 +2741,7 @@ export default function Chat() {
               <p>Send a message to start the conversation.</p>
             </div>
           ) : (
-            messages.map((message) => {
+            messages.map((message, index) => {
               const mine = isMyMessage(message);
 
               const isVoice =
@@ -2351,9 +2749,12 @@ export default function Chat() {
 
               const audioUrl = getAudioUrl(message?.audioUrl);
 
+              const messageKey =
+                message?._id || `${message?.createdAt || "message"}-${index}`;
+
               return (
                 <div
-                  key={message._id || `${message.createdAt}-${Math.random()}`}
+                  key={messageKey}
                   className={`message-row ${mine ? "mine" : ""}`}
                 >
                   <div className="message-bubble-wrapper">
@@ -2375,8 +2776,11 @@ export default function Chat() {
                               strokeLinejoin="round"
                             >
                               <rect x="9" y="2" width="6" height="12" rx="3" />
+
                               <path d="M5 10a7 7 0 0 0 14 0" />
+
                               <path d="M12 19v3" />
+
                               <path d="M8 22h8" />
                             </svg>
                           </span>
@@ -2460,9 +2864,13 @@ export default function Chat() {
                           strokeLinejoin="round"
                         >
                           <path d="M3 6h18" />
+
                           <path d="M8 6V4h8v2" />
+
                           <path d="M19 6l-1 14H6L5 6" />
+
                           <path d="M10 11v5" />
+
                           <path d="M14 11v5" />
                         </svg>
                       </button>
@@ -2481,62 +2889,72 @@ export default function Chat() {
         ================================== */}
 
         <form className="chat-input-bar" onSubmit={handleSend}>
-          <input
-            className="chat-input"
-            type="text"
-            placeholder="Message..."
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            disabled={!activeContact || sending || isRecording}
-          />
+          <div className="chat-input-wrapper">
+            {/* DOCUMENT */}
 
-          {/* VIDEO FILE */}
-
-          <label
-            htmlFor="video-input"
-            className="attachment-btn"
-            title="Send video"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <label
+              htmlFor="document-input"
+              className="input-attachment-btn"
+              title="Send document"
             >
-              <path d="M15 10l4.5-3A1 1 0 0 1 21 7.8v8.4a1 1 0 0 1-1.5.8L15 14" />
-              <rect x="3" y="5" width="12" height="14" rx="2" />
-            </svg>
-          </label>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
 
-          {/* DOCUMENT */}
+                <polyline points="14 2 14 8 20 8" />
 
-          <label
-            htmlFor="document-input"
-            className="attachment-btn"
-            title="Send document"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+                <line x1="16" y1="13" x2="8" y2="13" />
+
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
+            </label>
+
+            {/* VIDEO */}
+
+            <label
+              htmlFor="video-input"
+              className="input-attachment-btn"
+              title="Send video"
             >
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-            </svg>
-          </label>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M15 10l4.5-3A1 1 0 0 1 21 7.8v8.4a1 1 0 0 1-1.5.8L15 14" />
+
+                <rect x="3" y="5" width="12" height="14" rx="2" />
+              </svg>
+            </label>
+
+            {/* TEXT INPUT */}
+
+            <input
+              className="chat-input"
+              type="text"
+              placeholder="Message..."
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              disabled={!activeContact || sending || isRecording}
+            />
+          </div>
+
+          {/* HIDDEN VIDEO INPUT */}
 
           <input
             type="file"
@@ -2553,6 +2971,8 @@ export default function Chat() {
               event.target.value = "";
             }}
           />
+
+          {/* HIDDEN DOCUMENT INPUT */}
 
           <input
             type="file"
@@ -2587,7 +3007,6 @@ export default function Chat() {
                 width="22"
                 height="22"
                 fill="currentColor"
-                aria-hidden="true"
               >
                 <rect x="6" y="6" width="12" height="12" rx="2" />
               </svg>
@@ -2602,7 +3021,6 @@ export default function Chat() {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                aria-hidden="true"
               >
                 <rect x="9" y="2" width="6" height="12" rx="3" />
 

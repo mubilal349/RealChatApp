@@ -2,6 +2,8 @@ import Message from "../models/Message.js";
 import Conversation from "../models/Conversation.js";
 import User from "../models/User.js";
 
+import { getReceiverSocketId } from "../socket/socket.js";
+
 // ==========================================
 // GET CONVERSATIONS
 // ==========================================
@@ -14,27 +16,72 @@ export const getConversations = async (req, res) => {
       participants: currentUserId,
     })
       .sort({ updatedAt: -1 })
-      .populate("participants", "name username email avatar isOnline");
+      .populate("participants", "name username email avatar isOnline lastSeen");
 
     const result = [];
 
     for (const conversation of conversations) {
+      // --------------------------------------
+      // Find the other user
+      // --------------------------------------
+
       const otherUser = conversation.participants.find(
         (user) => user._id.toString() !== currentUserId.toString(),
       );
 
       if (!otherUser) continue;
 
+      // --------------------------------------
+      // Get latest message
+      // --------------------------------------
+
       const lastMessage = await Message.findOne({
         conversationId: conversation._id,
       }).sort({ createdAt: -1 });
 
+      // --------------------------------------
+      // Count unread messages
+      // --------------------------------------
+
+      const unreadCount = await Message.countDocuments({
+        conversationId: conversation._id,
+        receiver: currentUserId,
+        seen: false,
+      });
+
+      // --------------------------------------
+      // Prepare last message text
+      // --------------------------------------
+
+      let lastMessageText = "No messages yet";
+
+      if (lastMessage) {
+        if (lastMessage.messageType === "voice") {
+          lastMessageText = "🎤 Voice message";
+        } else if (lastMessage.messageType === "video") {
+          lastMessageText = "📹 Video";
+        } else if (lastMessage.messageType === "image") {
+          lastMessageText = "📷 Image";
+        } else if (lastMessage.messageType === "file") {
+          lastMessageText = "📎 File";
+        } else {
+          lastMessageText = lastMessage.text || "No messages yet";
+        }
+      }
+
+      // --------------------------------------
+      // Add conversation
+      // --------------------------------------
+
       result.push({
         conversationId: conversation._id,
         user: otherUser,
-        lastMessage: lastMessage?.text || "",
+
+        lastMessage: lastMessageText,
+
         lastMessageAt: lastMessage?.createdAt || conversation.updatedAt,
-        unreadCount: 0,
+
+        unreadCount,
       });
     }
 
@@ -69,6 +116,10 @@ export const getMessages = async (req, res) => {
       },
     });
 
+    // --------------------------------------
+    // No conversation yet
+    // --------------------------------------
+
     if (!conversation) {
       return res.status(200).json({
         success: true,
@@ -78,12 +129,16 @@ export const getMessages = async (req, res) => {
       });
     }
 
+    // --------------------------------------
+    // Get messages
+    // --------------------------------------
+
     const messages = await Message.find({
       conversationId: conversation._id,
     })
       .sort({ createdAt: 1 })
-      .populate("sender", "name username email")
-      .populate("receiver", "name username email");
+      .populate("sender", "name username email avatar")
+      .populate("receiver", "name username email avatar");
 
     return res.status(200).json({
       success: true,
@@ -103,7 +158,7 @@ export const getMessages = async (req, res) => {
 };
 
 // ==========================================
-// SEND MESSAGE
+// SEND TEXT MESSAGE
 // ==========================================
 
 export const sendMessage = async (req, res) => {
@@ -111,6 +166,10 @@ export const sendMessage = async (req, res) => {
     const sender = req.user._id;
 
     const { conversationId, receiver, text, messageType = "text" } = req.body;
+
+    // ==========================================
+    // VALIDATION
+    // ==========================================
 
     if (!conversationId) {
       return res.status(400).json({
@@ -133,7 +192,10 @@ export const sendMessage = async (req, res) => {
       });
     }
 
-    // Verify conversation
+    // ==========================================
+    // VERIFY CONVERSATION
+    // ==========================================
+
     const conversation = await Conversation.findOne({
       _id: conversationId,
       participants: sender,
@@ -146,7 +208,10 @@ export const sendMessage = async (req, res) => {
       });
     }
 
-    // Verify receiver belongs to conversation
+    // ==========================================
+    // VERIFY RECEIVER
+    // ==========================================
+
     const receiverIsParticipant = conversation.participants.some(
       (id) => id.toString() === receiver.toString(),
     );
@@ -158,6 +223,10 @@ export const sendMessage = async (req, res) => {
       });
     }
 
+    // ==========================================
+    // CHECK RECEIVER USER
+    // ==========================================
+
     const receiverUser = await User.findById(receiver);
 
     if (!receiverUser) {
@@ -166,6 +235,10 @@ export const sendMessage = async (req, res) => {
         message: "Receiver not found",
       });
     }
+
+    // ==========================================
+    // CREATE MESSAGE
+    // ==========================================
 
     const message = await Message.create({
       conversationId,
@@ -176,13 +249,64 @@ export const sendMessage = async (req, res) => {
       seen: false,
     });
 
-    // Update conversation timestamp
+    // ==========================================
+    // UPDATE CONVERSATION
+    // ==========================================
+
     conversation.updatedAt = new Date();
+
     await conversation.save();
 
+    // ==========================================
+    // POPULATE MESSAGE
+    // ==========================================
+
     const populatedMessage = await Message.findById(message._id)
-      .populate("sender", "name username email")
-      .populate("receiver", "name username email");
+      .populate("sender", "name username email avatar")
+      .populate("receiver", "name username email avatar");
+
+    // ==========================================
+    // REAL-TIME SOCKET MESSAGE
+    // ==========================================
+
+    const io = req.app.get("io");
+
+    const receiverSocketId = getReceiverSocketId(receiver);
+
+    console.log("=================================");
+    console.log("📨 REAL-TIME MESSAGE");
+    console.log("Sender:", sender.toString());
+    console.log("Receiver:", receiver.toString());
+    console.log("Receiver socket:", receiverSocketId);
+
+    if (io && receiverSocketId) {
+      io.to(receiverSocketId).emit("new-message-notification", {
+        senderId: sender.toString(),
+
+        senderName:
+          populatedMessage?.sender?.name ||
+          populatedMessage?.sender?.username ||
+          "Someone",
+
+        conversationId: conversationId.toString(),
+
+        messageType: populatedMessage?.messageType || "text",
+
+        text: populatedMessage?.text || "",
+
+        newMessage: populatedMessage,
+      });
+
+      console.log("✅ MESSAGE SENT VIA SOCKET");
+    } else {
+      console.log("⚠️ Receiver is offline or socket not registered");
+    }
+
+    console.log("=================================");
+
+    // ==========================================
+    // HTTP RESPONSE
+    // ==========================================
 
     return res.status(201).json({
       success: true,
@@ -190,7 +314,7 @@ export const sendMessage = async (req, res) => {
       data: populatedMessage,
     });
   } catch (error) {
-    console.error("Send message error:", error);
+    console.error("SEND MESSAGE ERROR:", error);
 
     return res.status(500).json({
       success: false,
@@ -209,6 +333,7 @@ export const deleteMessage = async (req, res) => {
     console.log("========== DELETE MESSAGE ==========");
 
     console.log("Message ID:", req.params.messageId);
+
     console.log("Authenticated user:", req.user);
 
     const { messageId } = req.params;
@@ -260,6 +385,7 @@ export const deleteMessage = async (req, res) => {
       message.sender?._id || message.sender?.id || message.sender;
 
     console.log("Sender ID:", senderId);
+
     console.log("Current User ID:", currentUserId);
 
     // --------------------------------------
@@ -298,12 +424,13 @@ export const deleteMessage = async (req, res) => {
 };
 
 // ==========================================
-// MARK AS READ
+// MARK MESSAGES AS READ
 // ==========================================
 
 export const markMessagesAsRead = async (req, res) => {
   try {
     const currentUserId = req.user._id;
+
     const { userId } = req.params;
 
     const conversation = await Conversation.findOne({
@@ -322,7 +449,9 @@ export const markMessagesAsRead = async (req, res) => {
     await Message.updateMany(
       {
         conversationId: conversation._id,
+
         receiver: currentUserId,
+
         seen: false,
       },
       {
@@ -355,6 +484,10 @@ export const sendVoiceMessage = async (req, res) => {
   try {
     const { conversationId, receiver, audioUrl, audioDuration } = req.body;
 
+    // ==========================================
+    // VALIDATION
+    // ==========================================
+
     if (!conversationId) {
       return res.status(400).json({
         success: false,
@@ -376,7 +509,14 @@ export const sendVoiceMessage = async (req, res) => {
       });
     }
 
-    const conversation = await Conversation.findById(conversationId);
+    // ==========================================
+    // VERIFY CONVERSATION
+    // ==========================================
+
+    const conversation = await Conversation.findOne({
+      _id: conversationId,
+      participants: req.user._id,
+    });
 
     if (!conversation) {
       return res.status(404).json({
@@ -385,20 +525,118 @@ export const sendVoiceMessage = async (req, res) => {
       });
     }
 
+    // ==========================================
+    // VERIFY RECEIVER
+    // ==========================================
+
+    const receiverIsParticipant = conversation.participants.some(
+      (id) => id.toString() === receiver.toString(),
+    );
+
+    if (!receiverIsParticipant) {
+      return res.status(403).json({
+        success: false,
+        message: "Receiver is not part of this conversation",
+      });
+    }
+
+    // ==========================================
+    // VERIFY RECEIVER USER
+    // ==========================================
+
+    const receiverUser = await User.findById(receiver);
+
+    if (!receiverUser) {
+      return res.status(404).json({
+        success: false,
+        message: "Receiver not found",
+      });
+    }
+
+    // ==========================================
+    // CREATE VOICE MESSAGE
+    // ==========================================
+
     const message = await Message.create({
       conversationId,
+
       sender: req.user._id,
+
       receiver,
+
       text: "",
+
       messageType: "voice",
+
       audioUrl,
+
       audioDuration: Number(audioDuration) || 0,
-      isRead: false,
+
+      seen: false,
     });
 
+    // ==========================================
+    // UPDATE CONVERSATION
+    // ==========================================
+
+    conversation.updatedAt = new Date();
+
+    await conversation.save();
+
+    // ==========================================
+    // POPULATE MESSAGE
+    // ==========================================
+
     const populatedMessage = await Message.findById(message._id)
-      .populate("sender", "name username avatar")
-      .populate("receiver", "name username avatar");
+      .populate("sender", "name username email avatar")
+      .populate("receiver", "name username email avatar");
+
+    // ==========================================
+    // REAL-TIME SOCKET
+    // ==========================================
+
+    const io = req.app.get("io");
+
+    const receiverSocketId = getReceiverSocketId(receiver);
+
+    console.log("=================================");
+
+    console.log("🎤 REAL-TIME VOICE MESSAGE");
+
+    console.log("Sender:", req.user._id.toString());
+
+    console.log("Receiver:", receiver.toString());
+
+    console.log("Receiver socket:", receiverSocketId);
+
+    if (io && receiverSocketId) {
+      io.to(receiverSocketId).emit("new-message-notification", {
+        senderId: req.user._id.toString(),
+
+        senderName:
+          populatedMessage?.sender?.name ||
+          populatedMessage?.sender?.username ||
+          "Someone",
+
+        conversationId: conversationId.toString(),
+
+        messageType: "voice",
+
+        text: "",
+
+        newMessage: populatedMessage,
+      });
+
+      console.log("✅ VOICE MESSAGE SENT VIA SOCKET");
+    } else {
+      console.log("⚠️ Receiver is offline or socket not registered");
+    }
+
+    console.log("=================================");
+
+    // ==========================================
+    // HTTP RESPONSE
+    // ==========================================
 
     return res.status(201).json({
       success: true,

@@ -74,7 +74,14 @@ export const getConversations = async () => {
     throw new Error(data.message || "Failed to load conversations");
   }
 
-  return Array.isArray(data.data) ? data.data : [];
+  const conversations = data.data || data.conversations || data;
+
+  if (!Array.isArray(conversations)) {
+    console.error("Unexpected conversations response:", data);
+    return [];
+  }
+
+  return conversations;
 };
 
 // ==========================================
